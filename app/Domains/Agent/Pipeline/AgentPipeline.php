@@ -48,7 +48,8 @@ use Throwable;
  */
 class AgentPipeline
 {
-    private const REFERS_TO_TEAM = '/\b(teammate|colleague|the team|our team|one of us)\b/i';
+    /** Wording of a holding reply: someone still has to look into it. */
+    private const HOLDING_REPLY = '/\b(teammate|colleague|the team|our team|one of us|get back to you|look(?:ing)? into (?:this|it|that|what)|be in touch|follow up with you|(?:i|we)(?:\'|’| wi)ll (?:check|confirm|find out))\b/iu';
 
     private const STALE_RUNNING_SECONDS = 360;
 
@@ -680,10 +681,10 @@ class AgentPipeline
         }
 
         $state['draft'] = trim((string) ($sub['reply'] ?? ''));
-        // A reply that refers the matter to the team needs a person even when
+        // A reply that says someone will look into it needs a person even when
         // the writer forgot the flag: it must never be sent unattended.
         $state['needs_human'] = (bool) ($sub['needs_human'] ?? false)
-            || preg_match(self::REFERS_TO_TEAM, (string) $state['draft']) === 1;
+            || preg_match(self::HOLDING_REPLY, (string) $state['draft']) === 1;
         $state['claims'] = array_values(array_map(fn ($claim) => [
             'text' => (string) ($claim['text'] ?? ''),
             'sources' => array_values(array_map('strval', (array) ($claim['sources'] ?? []))),

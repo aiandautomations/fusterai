@@ -48,7 +48,7 @@ class SearchKnowledgeTool extends WriterTool
         );
 
         if ($items === []) {
-            return 'No approved knowledge matched. Do not state a policy or fact you cannot cite; say a teammate will confirm instead.';
+            return 'No approved knowledge matched. Do not state a policy or fact you cannot cite; say you will check and get back to them instead.';
         }
 
         $this->session->rememberKnowledge($items);

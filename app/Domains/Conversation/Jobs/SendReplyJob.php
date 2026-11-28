@@ -205,6 +205,13 @@ class SendReplyJob implements ShouldQueue
 
         // Agent signature takes priority; fall back to mailbox signature
         $rawSignature = $agentSignature ?? $mailbox->signature ?? null;
+
+        // A reply that already ends with its own sign-off (agent drafts do)
+        // is not signed a second time.
+        $opening = Str::lower(trim(Str::before(trim((string) $rawSignature), "\n")));
+        if ($opening !== '' && str_contains(Str::lower(Str::substr(trim(strip_tags((string) $body)), -400)), $opening)) {
+            $rawSignature = null;
+        }
         $signature = $rawSignature
             ? '<br><br>--<br>'.nl2br(e($rawSignature))
             : '';

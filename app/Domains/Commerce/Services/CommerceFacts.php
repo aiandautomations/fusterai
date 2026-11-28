@@ -38,6 +38,7 @@ class CommerceFacts
         foreach ($fields as $key => $label) {
             $value = $this->scalar($payload[$key] ?? null);
             if ($value !== null) {
+                $value = str_ends_with($key, '_url') ? self::cleanUrl($value) : $value;
                 $facts[] = ['key' => 'shopify.'.$key, 'label' => $label, 'value' => $value];
             }
         }
@@ -114,6 +115,7 @@ class CommerceFacts
         foreach ($fields as $key => $label) {
             $value = $this->scalar($payload[$key] ?? null);
             if ($value !== null) {
+                $value = str_ends_with($key, '_url') ? self::cleanUrl($value) : $value;
                 $facts[] = ['key' => 'tracking.'.$key, 'label' => $label, 'value' => $value];
             }
         }
@@ -171,7 +173,7 @@ class CommerceFacts
 
         if ($trackingFound) {
             if ($status->needsAttention()) {
-                $guidance[] = 'The carrier has flagged this shipment ('.$status->label().'). State the carrier status plainly, do not speculate about the cause, and say a human is reviewing it.';
+                $guidance[] = 'The carrier has flagged this shipment ('.$status->label().'). State the carrier status plainly, do not speculate about the cause, and say you are looking into it.';
             }
 
             if (filled($tracking['last_mile_carrier'] ?? null) || filled($tracking['last_mile_tracking_number'] ?? null)) {
@@ -187,6 +189,14 @@ class CommerceFacts
         }
 
         return $guidance;
+    }
+
+    /** Drops marketing parameters (utm_*) from a link before a customer sees it. */
+    public static function cleanUrl(string $url): string
+    {
+        $clean = preg_replace('/(?<=[?&])utm_[^=&#]*=[^&#]*&?/i', '', $url) ?? $url;
+
+        return preg_replace('/[?&](?=#|$)/', '', $clean) ?? $clean;
     }
 
     private function scalar(mixed $value): ?string

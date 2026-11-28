@@ -67,7 +67,7 @@ class ComposeReplyAgent implements Agent, HasProviderOptions, HasStructuredOutpu
             'internal_note' => $schema->string()
                 ->description('Short note for the support agent: what you found and anything they should check or decide')->required(),
             'needs_human' => $schema->boolean()
-                ->description('true when the reply is a holding reply: a teammate must still decide or do something (cancel, refund, replace, change an order, check with the warehouse or courier)')->required(),
+                ->description('true when the reply is a holding reply: a person must still decide or do something (cancel, refund, replace, change an order, check with the warehouse or courier)')->required(),
         ];
     }
 }

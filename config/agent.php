@@ -3,7 +3,7 @@
 return [
     // Bump when the fixed instructions / message layout in PromptBuilder
     // change: it is part of every run's config_hash.
-    'prompt_template_version' => 'agent-v5',
+    'prompt_template_version' => 'agent-v6',
 
     // Inbox categories (App\Domains\Agent\Support\Categories): one per
     // conversation, so staff can work through one kind of email at a time.

@@ -104,7 +104,7 @@ class ProposeActionTool extends WriterTool
             'proposed' => 'Recorded: '.$summary.' The reply is held until this succeeds and rewritten if it fails or is rejected, so you may tell the customer it is being done'
                 .(isset($params['code']) ? " (the code is {$params['code']})" : '').'. Do not promise anything beyond it.',
             'rejected_invalid_params' => 'Not recorded: the params are invalid: '.json_encode($errors).'. Fix them and call propose_action again, or hand over.',
-            'rejected_unavailable', 'rejected_disabled' => 'This action is not enabled for this store and was not recorded. Do not offer it or say it is done; say a teammate will look into it, or hand over.',
+            'rejected_unavailable', 'rejected_disabled' => 'This action is not enabled for this store and was not recorded. Do not offer it or say it is done; say you will look into it and get back to them, or hand over.',
             default => 'This action is not allowed under this playbook and was not recorded. Do not offer it.',
         };
     }

@@ -14,6 +14,7 @@ use App\Domains\Agent\Pipeline\AgentPipeline;
 use App\Domains\Agent\Pipeline\EvidenceLedger;
 use App\Domains\Agent\Pipeline\InstructionSet;
 use App\Domains\Agent\Pipeline\PipelineInput;
+use App\Domains\Agent\Pipeline\PromptBuilder;
 use App\Domains\Agent\Pipeline\RunEffects;
 use App\Domains\Agent\Services\AgentBootstrapper;
 use App\Domains\Agent\Services\KnowledgeSearch;
@@ -408,6 +409,22 @@ test('a reply that refers to the team needs a person even without the flag', fun
     agentTFakeValidator('pass');
 
     expect(agentTRunLive($case)->auto_send['blockers'])->toContain('needs_human');
+});
+
+test('a first-person holding reply needs a person even without the flag', function () {
+    $case = agentTCase('Can I get a discount?');
+    agentTFakeTriage('order_status');
+    agentTFakeWriter(['reply' => "Hi Alex, I'll look into this and get back to you."]);
+    agentTFakeValidator('pass');
+
+    expect(agentTRunLive($case)->auto_send['blockers'])->toContain('needs_human');
+});
+
+test('the writer is told to write in the first person and never mention a teammate', function () {
+    $prompt = (new ReflectionClass(PromptBuilder::class))->getFileName();
+
+    expect(file_get_contents($prompt))->toContain('Never mention a teammate')
+        ->not->toContain('say a teammate will');
 });
 
 test('required evidence that is missing is asked for in a draft that cannot auto-send', function () {
