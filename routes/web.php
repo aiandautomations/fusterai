@@ -9,6 +9,7 @@ use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Automation\AutomationController;
+use App\Http\Controllers\Conversations\AttachmentController;
 use App\Http\Controllers\Conversations\ConversationController;
 use App\Http\Controllers\Conversations\FollowerController;
 use App\Http\Controllers\Conversations\SearchController;
@@ -99,6 +100,8 @@ Route::middleware('auth')->group(function () {
     // Followers
     Route::post('/conversations/{conversation}/follow', [FollowerController::class, 'store'])->name('conversations.follow');
     Route::delete('/conversations/{conversation}/follow', [FollowerController::class, 'destroy'])->name('conversations.unfollow');
+
+    Route::get('/attachments/{attachment}', [AttachmentController::class, 'show'])->name('attachments.show');
 
     // Search
     Route::get('/search', [SearchController::class, 'index'])->name('search');

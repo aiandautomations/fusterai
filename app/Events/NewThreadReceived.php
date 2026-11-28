@@ -24,10 +24,10 @@ class NewThreadReceived implements ShouldBroadcast
             new PrivateChannel("conversation.{$this->thread->conversation_id}"),
         ];
 
-        // Also broadcast on the public livechat channel so visitor widgets can receive
-        // agent replies without needing WebSocket authentication.
-        if ($this->thread->source === 'chat') {
-            $channels[] = new Channel("livechat.{$this->thread->conversation_id}");
+        // Visitor widgets are not logged in, so they listen on a public channel named
+        // after the visitor's random ID (not the guessable conversation ID).
+        if ($this->thread->source === 'chat' && $this->thread->conversation?->channel_id) {
+            $channels[] = new Channel($this->thread->conversation->visitorChannel());
         }
 
         return $channels;

@@ -5,8 +5,10 @@ use App\Domains\Conversation\Models\Conversation;
 use App\Domains\Conversation\Models\Thread;
 use App\Domains\Customer\Models\Customer;
 use App\Domains\Mailbox\Models\Mailbox;
+use App\Events\NewThreadReceived;
 use App\Models\User;
 use App\Models\Workspace;
+use Illuminate\Support\Facades\Event;
 
 beforeEach(function () {
     $this->workspace = Workspace::factory()->create();
@@ -193,4 +195,35 @@ test('buildSubject does not double-prefix Re: when already present', function ()
     $method->setAccessible(true);
 
     expect($method->invoke($job, $this->conversation))->toBe('Re: Help with billing');
+});
+
+// ── failed ────────────────────────────────────────────────────────────────────
+
+test('when a reply finally fails, agents see a warning on the conversation', function () {
+    Event::fake([NewThreadReceived::class]);
+
+    $reply = Thread::factory()->create([
+        'conversation_id' => $this->conversation->id,
+        'user_id' => $this->agent->id,
+    ]);
+
+    (new SendReplyJob($reply, $this->conversation))
+        ->failed(new RuntimeException('Failed to authenticate on SMTP server'));
+
+    $note = $this->conversation->threads()->where('type', 'activity')->latest('id')->first();
+
+    expect($note)->not->toBeNull()
+        ->and($note->body_plain)->toBe('Reply could not be delivered: Failed to authenticate on SMTP server')
+        ->and($note->meta['failed_thread_id'])->toBe($reply->id);
+    Event::assertDispatched(NewThreadReceived::class);
+});
+
+test('no warning is added when the reply was deleted before failing', function () {
+    $reply = Thread::factory()->create(['conversation_id' => $this->conversation->id]);
+    $job = new SendReplyJob($reply, $this->conversation);
+    $reply->delete();
+
+    $job->failed(new RuntimeException('SMTP down'));
+
+    expect($this->conversation->threads()->where('type', 'activity')->exists())->toBeFalse();
 });

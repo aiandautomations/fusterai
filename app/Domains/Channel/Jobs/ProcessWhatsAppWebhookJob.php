@@ -107,7 +107,7 @@ class ProcessWhatsAppWebhookJob implements ShouldQueue
                 'meta' => ['whatsapp_message_id' => $messageId],
             ]);
 
-            $conversation->update(['last_reply_at' => now()]);
+            $conversation->update(['snoozed_until' => null, 'last_reply_at' => now()]);
 
             Hooks::doAction('thread.created', $thread);
 

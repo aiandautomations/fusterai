@@ -91,7 +91,7 @@ class ProcessWebhookMessageJob implements ShouldQueue
             ],
         ]);
 
-        $conversation->update(['status' => ConversationStatus::Open, 'last_reply_at' => now()]);
+        $conversation->update(['status' => ConversationStatus::Open, 'snoozed_until' => null, 'last_reply_at' => now()]);
 
         // Fire module hooks
         if ($isNew) {

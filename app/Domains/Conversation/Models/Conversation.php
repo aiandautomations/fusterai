@@ -201,4 +201,10 @@ class Conversation extends Model
     {
         return $this->snoozed_until && $this->snoozed_until->isFuture();
     }
+
+    /** Public broadcast channel for a live chat visitor, keyed by their random visitor ID. */
+    public function visitorChannel(): string
+    {
+        return "livechat.{$this->channel_id}";
+    }
 }

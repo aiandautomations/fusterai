@@ -30,7 +30,5 @@ Broadcast::channel('conversation.{conversationId}.presence', function ($user, $c
     return ['id' => $user->id, 'name' => $user->name, 'avatar' => $user->avatar];
 });
 
-// Live chat channel — agents subscribe to visitor conversations
-Broadcast::channel('livechat.{conversationId}', function ($user, $conversationId) {
-    return $user->workspace_id === Conversation::find($conversationId)?->workspace_id;
-});
+// Live chat visitors (not logged in) listen on public channels named "livechat.{visitorId}",
+// where visitorId is a random UUID only their browser knows. Agents use conversation.{id} above.

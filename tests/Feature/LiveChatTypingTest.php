@@ -23,6 +23,7 @@ beforeEach(function () {
         'mailbox_id' => $this->mailbox->id,
         'customer_id' => $this->customer->id,
         'channel_type' => 'chat',
+        'channel_id' => 'test-visitor',
         'status' => 'open',
     ]);
 });
@@ -61,7 +62,7 @@ test('agent typing event is broadcast for own workspace conversation', function 
         ->assertOk()->assertJson(['ok' => true]);
 
     Event::assertDispatched(AgentTyping::class, function ($e) {
-        return $e->conversationId === $this->conversation->id
+        return $e->conversation->is($this->conversation)
             && $e->agentName === $this->agent->name;
     });
 });
@@ -89,7 +90,7 @@ test('agent typing requires authentication', function () {
 
 // ── Event broadcast structure ─────────────────────────────────────────────────
 
-test('VisitorTyping broadcasts on correct public channel', function () {
+test('VisitorTyping broadcasts only on the private agent conversation channel', function () {
     $event = new VisitorTyping(42);
 
     expect($event->broadcastAs())->toBe('visitor.typing');
@@ -97,16 +98,28 @@ test('VisitorTyping broadcasts on correct public channel', function () {
 
     $channels = $event->broadcastOn();
     expect($channels)->toHaveCount(1);
-    expect($channels[0]->name)->toBe('livechat.42');
+    expect($channels[0]->name)->toBe('private-conversation.42');
 });
 
-test('AgentTyping broadcasts on correct public channel', function () {
-    $event = new AgentTyping(42, 'Alice');
+test('AgentTyping broadcasts on the visitor channel, not the guessable conversation ID', function () {
+    $event = new AgentTyping($this->conversation, 'Alice');
 
     expect($event->broadcastAs())->toBe('agent.typing');
-    expect($event->broadcastWith())->toBe(['conversation_id' => 42, 'agent_name' => 'Alice']);
+    expect($event->broadcastWith())->toBe(['conversation_id' => $this->conversation->id, 'agent_name' => 'Alice']);
 
     $channels = $event->broadcastOn();
     expect($channels)->toHaveCount(1);
-    expect($channels[0]->name)->toBe('livechat.42');
+    expect($channels[0]->name)->toBe('livechat.test-visitor');
+});
+
+test('visitor typing is rejected for a conversation owned by another visitor', function () {
+    Event::fake([VisitorTyping::class]);
+
+    $this->postJson('/api/livechat/typing', [
+        'workspace_id' => $this->workspace->id,
+        'conversation_id' => $this->conversation->id,
+        'visitor_id' => 'someone-else',
+    ])->assertForbidden();
+
+    Event::assertNotDispatched(VisitorTyping::class);
 });

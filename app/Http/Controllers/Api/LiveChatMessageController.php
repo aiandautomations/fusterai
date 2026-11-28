@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Domains\Conversation\Models\Conversation;
 use App\Events\VisitorTyping;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreLiveChatMessageRequest;
@@ -60,13 +59,11 @@ class LiveChatMessageController extends Controller
             'visitor_id' => 'required|string|max:100',
         ]);
 
-        // Verify the conversation belongs to the workspace and this visitor's customer record
-        $email = 'visitor_'.$validated['visitor_id'].'@livechat.local';
-        $conversation = Conversation::where('id', $validated['conversation_id'])
-            ->where('workspace_id', $validated['workspace_id'])
-            ->where('channel_type', 'chat')
-            ->whereHas('customer', fn ($q) => $q->where('email', $email)->where('workspace_id', $validated['workspace_id']))
-            ->first();
+        $conversation = $this->service->findVisitorConversation(
+            $validated['visitor_id'],
+            (int) $validated['conversation_id'],
+            (int) $validated['workspace_id'],
+        );
 
         if (! $conversation) {
             return response()->json(['ok' => false], 403);

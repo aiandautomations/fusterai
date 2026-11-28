@@ -156,6 +156,28 @@ class SendReplyJob implements ShouldQueue
         return now()->addWeek();
     }
 
+    /**
+     * All retries used up — tell agents on the conversation that the customer never got the reply.
+     */
+    public function failed(\Throwable $e): void
+    {
+        if ($this->thread->fresh() === null) {
+            return;
+        }
+
+        $message = Str::limit($e->getMessage(), 300);
+
+        $note = $this->conversation->threads()->create([
+            'type' => 'activity',
+            'source' => 'system',
+            'body' => '<p>⚠️ Reply could not be delivered: '.e($message).'</p>',
+            'body_plain' => "Reply could not be delivered: {$message}",
+            'meta' => ['failed_thread_id' => $this->thread->id],
+        ]);
+
+        broadcast(new NewThreadReceived($note));
+    }
+
     private function buildSubject(Conversation $conversation): string
     {
         return Str::startsWith($conversation->subject, 'Re:')

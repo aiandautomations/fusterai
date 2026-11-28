@@ -95,17 +95,19 @@ test('NewThreadReceived broadcasts on the correct private channel', function () 
     expect($channelNames)->toContain("private-conversation.{$this->conversation->id}");
 });
 
-test('NewThreadReceived also broadcasts on public livechat channel for chat source', function () {
+test('NewThreadReceived broadcasts chat threads on the visitor channel, not the guessable conversation ID', function () {
+    $this->conversation->update(['channel_type' => 'chat', 'channel_id' => '3f9c2a71-8e4b-4d0a-9c1e-5b7f2e6a1d93']);
     $thread = Thread::factory()->create([
         'conversation_id' => $this->conversation->id,
         'source' => 'chat',
     ]);
 
     $event = new NewThreadReceived($thread);
-    $channels = $event->broadcastOn();
+    $channelNames = array_map(fn ($ch) => $ch->name, $event->broadcastOn());
 
-    $channelNames = array_map(fn ($ch) => $ch->name, $channels);
-
-    expect($channelNames)->toContain("livechat.{$this->conversation->id}");
-    expect(count($channels))->toBe(2);
+    expect($channelNames)->toBe([
+        "private-conversation.{$this->conversation->id}",
+        'livechat.3f9c2a71-8e4b-4d0a-9c1e-5b7f2e6a1d93',
+    ]);
+    expect($channelNames)->not->toContain("livechat.{$this->conversation->id}");
 });

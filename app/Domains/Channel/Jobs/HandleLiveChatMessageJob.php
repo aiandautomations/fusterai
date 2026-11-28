@@ -42,7 +42,7 @@ class HandleLiveChatMessageJob implements ShouldQueue
             'source' => 'chat',
         ]);
 
-        $this->conversation->update(['last_reply_at' => now()]);
+        $this->conversation->update(['snoozed_until' => null, 'last_reply_at' => now()]);
 
         broadcast(new NewThreadReceived($thread));
         broadcast(new ConversationUpdated($this->conversation->fresh()));

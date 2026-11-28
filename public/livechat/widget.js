@@ -387,7 +387,7 @@
         xhr.setRequestHeader('Content-Type', 'application/json');
         xhr.setRequestHeader('Accept', 'application/json');
         xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-        xhr.send(JSON.stringify({ conversation_id: conversationId }));
+        xhr.send(JSON.stringify({ workspace_id: workspaceId, conversation_id: conversationId, visitor_id: visitorId }));
     }
 
     // -- Pusher / Reverb subscription -----------------------------------------
@@ -422,7 +422,8 @@
                 cluster:           'mt1', // required by Pusher.js but ignored by Reverb
             });
 
-            livechatChannel = pusher.subscribe('livechat.' + convId);
+            // Our own channel, named after this browser's random visitor ID
+            livechatChannel = pusher.subscribe('livechat.' + visitorId);
 
             livechatChannel.bind('thread.created', function (data) {
                 if (!data || !data.thread) return;
@@ -457,7 +458,7 @@
 
     function loadHistory(convId) {
         var xhr = new XMLHttpRequest();
-        xhr.open('GET', apiBase + '/api/livechat/messages?conversation_id=' + convId + '&visitor_id=' + encodeURIComponent(visitorId), true);
+        xhr.open('GET', apiBase + '/api/livechat/messages?workspace_id=' + encodeURIComponent(workspaceId) + '&conversation_id=' + convId + '&visitor_id=' + encodeURIComponent(visitorId), true);
         xhr.setRequestHeader('Accept', 'application/json');
         xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
         xhr.onload = function () {

@@ -22,6 +22,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -47,8 +48,15 @@ class ProcessInboundEmailJob implements ShouldQueue
 
         $data = $this->emailData;
 
-        // Silently drop auto-replies/OOO emails to prevent infinite loops.
+        // Drop auto-replies/OOO emails to prevent loops; log so a missing email can be traced.
         if ($this->isAutoReply($data)) {
+            Log::info('Inbound email dropped as auto-reply', [
+                'mailbox_id' => $mailbox->id,
+                'from' => $data['from_email'] ?? '',
+                'subject' => $data['subject'] ?? '',
+                'message_id' => $data['message_id'] ?? '',
+            ]);
+
             return;
         }
 
@@ -106,8 +114,10 @@ class ProcessInboundEmailJob implements ShouldQueue
                 ]);
             }
 
+            // A customer message always brings the conversation back to the inbox
             $conversation->update([
                 'status' => ConversationStatus::Open,
+                'snoozed_until' => null,
                 'last_reply_at' => now(),
             ]);
 
@@ -153,17 +163,9 @@ class ProcessInboundEmailJob implements ShouldQueue
 
     private function resolveConversation(Mailbox $mailbox, Customer $customer, array $data): Conversation
     {
-        // Try to match by In-Reply-To or References to an existing conversation
-        if (! empty($data['in_reply_to']) || ! empty($data['references'])) {
-            $ref = $data['in_reply_to'] ?: $data['references'];
-            // Extract conversation ID from our message-id format: <conversation-123@fusterai>
-            if (preg_match('/conversation-(\d+)@fusterai/', $ref, $m)) {
-                $existing = Conversation::where('mailbox_id', $mailbox->id)
-                    ->find((int) $m[1]);
-                if ($existing) {
-                    return $existing;
-                }
-            }
+        $existing = $this->findReferencedConversation($mailbox, $data);
+        if ($existing) {
+            return $existing;
         }
 
         // firstOrCreate on channel_id prevents duplicate conversations when the
@@ -182,6 +184,45 @@ class ProcessInboundEmailJob implements ShouldQueue
                 'last_reply_at' => now(),
             ],
         );
+    }
+
+    /**
+     * Match a reply to an existing conversation in this mailbox using the In-Reply-To
+     * and References headers. Covers replies to our emails (conversation-/thread- IDs)
+     * and replies to the customer's own earlier messages.
+     */
+    private function findReferencedConversation(Mailbox $mailbox, array $data): ?Conversation
+    {
+        preg_match_all('/[^<>\s]+@[^<>\s]+/', ($data['in_reply_to'] ?? '').' '.($data['references'] ?? ''), $m);
+        $messageIds = array_values(array_unique($m[0]));
+
+        if ($messageIds === []) {
+            return null;
+        }
+
+        $inMailbox = Conversation::where('mailbox_id', $mailbox->id);
+
+        foreach ($messageIds as $id) {
+            if (preg_match('/^conversation-(\d+)@fusterai$/', $id, $match)) {
+                $conversation = (clone $inMailbox)->find((int) $match[1]);
+            } elseif (preg_match('/^thread-(\d+)-[^@]*@fusterai$/', $id, $match)) {
+                $conversation = (clone $inMailbox)
+                    ->whereHas('threads', fn ($q) => $q->whereKey((int) $match[1]))
+                    ->first();
+            } else {
+                continue;
+            }
+
+            if ($conversation) {
+                return $conversation;
+            }
+        }
+
+        return (clone $inMailbox)->whereIn('channel_id', $messageIds)->first()
+            ?? (clone $inMailbox)
+                ->whereHas('threads', fn ($q) => $q->whereIn('meta->message_id', $messageIds))
+                ->latest('id')
+                ->first();
     }
 
     /**
@@ -229,34 +270,32 @@ class ProcessInboundEmailJob implements ShouldQueue
             return true;
         }
 
-        // Subject-line heuristics for OOO when headers are missing
-        $subject = strtolower($data['subject'] ?? '');
-        foreach (['out of office', 'automatic reply', 'auto-reply', 'autoreply', 'vacation reply'] as $marker) {
-            if (str_contains($subject, $marker)) {
-                return true;
-            }
-        }
-
-        return false;
+        // OOO subjects when headers are missing. Only match the prefix mail clients add
+        // ("Automatic reply: …"), so a customer writing about auto-replies is not dropped.
+        return (bool) preg_match('/^(automatic reply|auto-?reply|out of (the )?office|vacation reply)\s*:/i', trim($data['subject'] ?? ''));
     }
 
     /**
-     * Strip quoted reply text (lines starting with > or common separators).
+     * Strip quoted reply text (blockquotes and the reply separator line plus everything after).
      */
     private function stripQuotedReply(string $html): string
     {
         // Remove blockquote elements (quoted replies in HTML emails)
         $html = preg_replace('/<blockquote[^>]*>.*?<\/blockquote>/is', '', $html) ?? $html;
 
-        // Remove common reply separators and everything after
+        // A separator must start a line or an HTML element, so words in the customer's
+        // own text ("question on…", "From: my side") never trigger it. Inline tags
+        // (e.g. Gmail's mailto link) may appear inside the "On … wrote:" line.
+        $start = '(?:^|(?<=>)|(?<=\n))\s*';
+        $inline = '(?:[^<>]|<\/?(?:a|span|b|strong|i|em|font)\b[^>]*>)';
         $separators = [
-            'On .* wrote:',
-            '-----Original Message-----',
-            'From:.*Sent:.*To:.*Subject:',
+            $start.'On\s'.$inline.'{0,400}?\swrote:',
+            $start.'-----\s*Original Message\s*-----',
+            $start.'(?:<b>)?From:.{0,500}?Sent:.{0,500}?To:.{0,2000}?Subject:',
         ];
 
         foreach ($separators as $sep) {
-            $html = preg_replace('/('.$sep.').*$/is', '', $html) ?? $html;
+            $html = preg_replace('/'.$sep.'.*$/su', '', $html) ?? $html;
         }
 
         return trim($html);

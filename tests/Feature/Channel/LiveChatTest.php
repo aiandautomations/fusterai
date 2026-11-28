@@ -97,6 +97,7 @@ test('messages endpoint returns threads for a visitor conversation', function ()
         'workspace_id' => $this->workspace->id,
         'customer_id' => $customer->id,
         'channel_type' => 'chat',
+        'channel_id' => 'msg-test-visitor',
     ]);
     $conversation->threads()->create([
         'customer_id' => $customer->id,
@@ -139,4 +140,76 @@ test('subsequent messages from same visitor append threads to the same conversat
 
     expect(Conversation::where('workspace_id', $this->workspace->id)->count())->toBe(1);
     expect(Thread::where('conversation_id', $conversation->id)->count())->toBe(2);
+});
+
+test('visitor who gave an email can reload their chat history', function () {
+    Queue::fake([]);
+
+    $conversationId = $this->postJson('/api/livechat/message', [
+        'workspace_id' => $this->workspace->id,
+        'visitor_id' => 'a7d1c2e3-visitor',
+        'visitor_name' => 'Ann',
+        'visitor_email' => 'ann@example.com',
+        'message' => 'Hi',
+    ])->json('conversation_id');
+    Thread::factory()->create(['conversation_id' => $conversationId, 'source' => 'chat', 'body' => 'Hi']);
+
+    // Same query string the widget sends (widget.js loadHistory)
+    $this->getJson('/api/livechat/messages?'.http_build_query([
+        'workspace_id' => $this->workspace->id,
+        'conversation_id' => $conversationId,
+        'visitor_id' => 'a7d1c2e3-visitor',
+    ]))->assertOk()->assertJsonCount(1, 'threads');
+});
+
+test('another visitor cannot read a chat by guessing its conversation ID', function () {
+    Queue::fake([]);
+
+    $conversationId = $this->postJson('/api/livechat/message', [
+        'workspace_id' => $this->workspace->id,
+        'visitor_id' => 'owner-visitor',
+        'message' => 'Private question',
+    ])->json('conversation_id');
+
+    $this->getJson('/api/livechat/messages?'.http_build_query([
+        'workspace_id' => $this->workspace->id,
+        'conversation_id' => $conversationId,
+        'visitor_id' => 'attacker-visitor',
+    ]))->assertOk()->assertJson(['threads' => []]);
+});
+
+test('entering someone else\'s email does not join their open chat', function () {
+    Queue::fake([]);
+
+    $first = $this->postJson('/api/livechat/message', [
+        'workspace_id' => $this->workspace->id,
+        'visitor_id' => 'real-ann',
+        'visitor_email' => 'ann@example.com',
+        'message' => 'My account question',
+    ])->json('conversation_id');
+
+    $second = $this->postJson('/api/livechat/message', [
+        'workspace_id' => $this->workspace->id,
+        'visitor_id' => 'someone-else',
+        'visitor_email' => 'ann@example.com',
+        'message' => 'Pretending to be Ann',
+    ])->json('conversation_id');
+
+    expect($second)->not->toBe($first);
+});
+
+test('visitor message brings a snoozed chat back to the inbox', function () {
+    Queue::fake([]);
+
+    $customer = Customer::factory()->create(['workspace_id' => $this->workspace->id]);
+    $conversation = Conversation::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'customer_id' => $customer->id,
+        'channel_type' => 'chat',
+        'snoozed_until' => now()->addDay(),
+    ]);
+
+    (new HandleLiveChatMessageJob($conversation, $customer, 'Are you there?'))->handle();
+
+    expect($conversation->fresh()->snoozed_until)->toBeNull();
 });

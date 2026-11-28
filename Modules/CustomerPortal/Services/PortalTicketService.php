@@ -61,6 +61,7 @@ class PortalTicketService
 
             $conversation->update([
                 'status' => ConversationStatus::Open,
+                'snoozed_until' => null,
                 'last_reply_at' => now(),
             ]);
 

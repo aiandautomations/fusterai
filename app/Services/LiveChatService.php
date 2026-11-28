@@ -31,9 +31,12 @@ class LiveChatService
         );
 
         $conversation = DB::transaction(function () use ($validated, $customer) {
+            // A chat belongs to the visitor's browser (visitor_id), not just to an email
+            // address — typing someone else's email must not join their open chat.
             $existing = Conversation::where('workspace_id', $validated['workspace_id'])
                 ->where('customer_id', $customer->id)
                 ->where('channel_type', ChannelType::Chat)
+                ->where('channel_id', $validated['visitor_id'])
                 ->where('status', ConversationStatus::Open)
                 ->latest()
                 ->lockForUpdate()
@@ -67,25 +70,24 @@ class LiveChatService
     }
 
     /**
+     * The visitor's chat conversation. The visitor_id (a random UUID kept in the visitor's
+     * browser) is the proof of ownership, whether or not they gave an email address.
+     */
+    public function findVisitorConversation(string $visitorId, int $conversationId, int $workspaceId): ?Conversation
+    {
+        return Conversation::where('id', $conversationId)
+            ->where('workspace_id', $workspaceId)
+            ->where('channel_type', ChannelType::Chat)
+            ->where('channel_id', $visitorId)
+            ->first();
+    }
+
+    /**
      * Fetch message threads for a visitor's conversation.
-     * workspace_id is required to scope the customer lookup and prevent cross-workspace leakage.
      */
     public function messages(string $visitorId, int $conversationId, int $workspaceId): Collection
     {
-        $email = "visitor_{$visitorId}@livechat.local";
-        $customer = Customer::where('workspace_id', $workspaceId)
-            ->where('email', $email)
-            ->first();
-
-        if (! $customer) {
-            return collect();
-        }
-
-        $conversation = Conversation::where('id', $conversationId)
-            ->where('workspace_id', $workspaceId)
-            ->where('customer_id', $customer->id)
-            ->where('channel_type', ChannelType::Chat)
-            ->first();
+        $conversation = $this->findVisitorConversation($visitorId, $conversationId, $workspaceId);
 
         if (! $conversation) {
             return collect();

@@ -75,7 +75,7 @@ class FetchEmails extends Command
                     'body_html' => $message->hasHTMLBody() ? $message->getHTMLBody() : '',
                     'body_text' => $message->hasTextBody() ? $message->getTextBody() : '',
                     'in_reply_to' => $message->getInReplyTo()->first() ?? '',
-                    'references' => $message->getReferences()->first() ?? '',
+                    'references' => implode(' ', $message->getReferences()->all()),
                     'attachments' => $this->extractAttachments($message),
                     'cc' => $this->extractCc($message),
                     'headers' => [
