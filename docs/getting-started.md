@@ -44,7 +44,7 @@ FusterAI uses a three-panel layout:
 
 A **mailbox** connects an email address to FusterAI so you can receive and send emails.
 
-1. Go to **Settings → Mailboxes → Add Mailbox**
+1. Go to **Inbox → Mailboxes → New Mailbox**
 2. Fill in the mailbox name and email address
 3. Configure **IMAP** (for receiving email):
    - Host, port, username, password
@@ -78,7 +78,7 @@ Send a test email to your mailbox address and it should appear in FusterAI withi
 
 Invite additional agents to collaborate:
 
-1. Go to **Settings → Users → Invite User**
+1. Go to **Settings → Team → Invite User**
 2. Enter their name, email, and role:
    - **Admin** — full access including settings
    - **Agent** — can view and handle conversations
@@ -91,7 +91,7 @@ Agents will receive an email invitation with a link to set their password.
 
 Tags help categorize conversations for filtering and reporting.
 
-1. Go to **Settings → Tags → Add Tag**
+1. Go to **Inbox → Tags → Add Tag**
 2. Give it a name and choose a color
 3. Tags can be manually applied to conversations from the conversation sidebar
 4. With AI enabled, FusterAI will auto-apply tags based on conversation content
@@ -132,7 +132,7 @@ Click any conversation in the list to open it:
 
 If you have an Anthropic API key, AI features activate automatically:
 
-1. Go to **Settings → AI Config**
+1. Go to **AI → AI Config**
 2. Enter your Anthropic API key
 3. Select the model (default: `claude-opus-4-6`)
 4. Enable/disable individual features:
@@ -151,7 +151,7 @@ When a customer sends a message, look for the **AI Assist** panel in the convers
 
 The AI uses your knowledge base as context when generating replies (RAG):
 
-1. Go to **Knowledge Base → New Knowledge Base**
+1. Go to **AI → Knowledge Base → New Knowledge Base**
 2. Add documents (FAQs, product guides, policies)
 3. FusterAI will index them automatically using pgvector embeddings
 4. From this point, AI replies will reference your documentation
@@ -162,7 +162,7 @@ The AI uses your knowledge base as context when generating replies (RAG):
 
 Automate repetitive tasks with trigger → condition → action rules:
 
-1. Go to **Settings → Automation → New Rule**
+1. Go to **AI → Automation → New Rule**
 2. Set a **trigger**: conversation created, status changed, tag applied, etc.
 3. Add **conditions**: mailbox, priority, customer email, subject contains, etc.
 4. Add **actions**: assign to agent, set priority, add tag, send auto-reply, etc.
@@ -178,15 +178,19 @@ Automate repetitive tasks with trigger → condition → action rules:
 
 Embed a real-time chat widget on your website:
 
-1. Go to **Settings → Live Chat**
-2. Copy the embed code
-3. Add it to your website's HTML before `</body>`:
+1. Go to **Customization → Live Chat Widget**
+2. Copy the embed code — it is pre-filled with your workspace ID and WebSocket settings
+3. Paste it into your website's HTML before `</body>`. It looks like this:
 
 ```html
 <script>
-  window.FusterAIConfig = {
-    workspaceId: 'your-workspace-id',
-    serverUrl: 'https://your-fusterai.com'
+  window.FusterAIChat = {
+    workspaceId: 1,
+    wsKey:       'your-reverb-app-key',
+    wsHost:      'your-fusterai.com',
+    wsPort:      443,
+    wsScheme:    'https',
+    apiBase:     'https://your-fusterai.com',
   };
 </script>
 <script src="https://your-fusterai.com/livechat/widget.js" async></script>
@@ -200,7 +204,7 @@ Chat messages appear in the **Live Chat** section of the sidebar in real-time.
 
 Create an API token to integrate FusterAI with other tools:
 
-1. Go to **Settings → API Tokens → Create Token**
+1. Go to **Settings → API Keys → Create Key**
 2. Copy the token (shown only once)
 3. Use it in API requests:
 

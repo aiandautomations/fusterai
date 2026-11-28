@@ -201,20 +201,4 @@ class Conversation extends Model
     {
         return $this->snoozed_until && $this->snoozed_until->isFuture();
     }
-
-    public function latestThread(): ?Thread
-    {
-        /** @var Thread|null */
-        return $this->threads()->latest()->first();
-    }
-
-    public function lastCustomerThread(): ?Thread
-    {
-        /** @var Thread|null */
-        return $this->threads()
-            ->where('type', 'message')
-            ->whereNotNull('customer_id')
-            ->latest()
-            ->first();
-    }
 }

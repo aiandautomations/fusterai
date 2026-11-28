@@ -41,6 +41,34 @@ test('admin can invite a new user', function () {
     expect(User::where('email', 'newagent@example.com')->exists())->toBeTrue();
 });
 
+test('admin cannot invite a super admin', function () {
+    $this->actingAs($this->admin)
+        ->post('/settings/users', [
+            'name' => 'Escalated',
+            'email' => 'escalated@example.com',
+            'role' => 'super_admin',
+        ])
+        ->assertSessionHasErrors('role');
+
+    expect(User::where('email', 'escalated@example.com')->exists())->toBeFalse();
+});
+
+test('super admin can invite another super admin', function () {
+    Password::shouldReceive('sendResetLink')->once()->andReturn(Password::RESET_LINK_SENT);
+
+    $superAdmin = User::factory()->create(['workspace_id' => $this->workspace->id, 'role' => 'super_admin']);
+
+    $this->actingAs($superAdmin)
+        ->post('/settings/users', [
+            'name' => 'Co-owner',
+            'email' => 'coowner@example.com',
+            'role' => 'super_admin',
+        ])
+        ->assertRedirect();
+
+    expect(User::where('email', 'coowner@example.com')->value('role'))->toBe('super_admin');
+});
+
 test('agent cannot invite users', function () {
     $this->actingAs($this->agent)
         ->post('/settings/users', [

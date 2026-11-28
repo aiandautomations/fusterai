@@ -32,7 +32,7 @@ class GenerateReplySuggestionJob implements ShouldQueue
 
     public function handle(): void
     {
-        $conversation = $this->conversation->load(['customer', 'mailbox', 'threads' => fn ($q) => $q->latest()->limit(10)]);
+        $conversation = $this->conversation->load(['customer', 'mailbox', 'threads' => fn ($q) => $q->where('type', 'message')->reorder('created_at', 'desc')->limit(10)]);
 
         try {
             app(AiSettingsService::class)->withWorkspaceCredentials(

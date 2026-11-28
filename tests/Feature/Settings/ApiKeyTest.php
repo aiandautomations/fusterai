@@ -1,14 +1,28 @@
 <?php
 
 use App\Models\Workspace;
-use Illuminate\Support\Facades\Artisan;
+use Laravel\Passport\Client;
 
 beforeEach(function () {
-    // Passport requires a personal access client to exist in this DB transaction
-    Artisan::call('passport:client', ['--personal' => true, '--name' => 'Test PAC', '--no-interaction' => true]);
-
     $this->workspace = Workspace::factory()->create();
     $this->admin = adminUser($this->workspace);
+});
+
+test('migrations create a personal access client exactly once', function () {
+    $migration = require database_path('migrations/2026_11_28_000001_create_passport_personal_access_client.php');
+    $personalClients = fn () => Client::all()->filter(fn (Client $c) => $c->hasGrantType('personal_access'))->count();
+
+    // Created by the migration during test setup
+    expect($personalClients())->toBe(1);
+
+    // Re-running is a no-op
+    $migration->up();
+    expect($personalClients())->toBe(1);
+
+    // Recreated when missing (e.g. an install from before this fix that ran `migrate` again)
+    Client::query()->delete();
+    $migration->up();
+    expect($personalClients())->toBe(1);
 });
 
 test('api keys page is accessible to admin', function () {

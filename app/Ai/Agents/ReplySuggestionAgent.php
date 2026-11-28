@@ -61,7 +61,14 @@ class ReplySuggestionAgent implements Agent, Conversational, HasTools
     {
         $messages = [];
 
-        foreach ($this->conversation->threads->where('type', 'message')->take(10) as $thread) {
+        // Keep the 10 most recent messages, oldest first, so the latest customer message is always included.
+        $threads = $this->conversation->threads
+            ->where('type', 'message')
+            ->sortByDesc('created_at')
+            ->take(10)
+            ->reverse();
+
+        foreach ($threads as $thread) {
             /** @var Thread $thread */
             $role = $thread->isFromCustomer() ? 'user' : 'assistant';
             $content = strip_tags((string) $thread->body);

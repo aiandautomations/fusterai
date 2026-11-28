@@ -50,7 +50,7 @@ OPENAI_COMPATIBLE_API_KEY=ollama  # or any value
 ## Step 2 — Configure in Admin Panel
 
 1. Log in to FusterAI
-2. Go to **Settings → AI Config**
+2. Go to **AI → AI Config**
 3. Enter your API key
 4. Select the AI provider and model
 5. Toggle individual features on/off
@@ -70,7 +70,7 @@ The knowledge base powers **Retrieval-Augmented Generation (RAG)** — when the 
 
 ### Create a knowledge base
 
-1. Go to **Knowledge Base → New Knowledge Base**
+1. Go to **AI → Knowledge Base → New Knowledge Base**
 2. Give it a name (e.g., "Product Documentation", "Support FAQs")
 3. Click **Create**
 
@@ -152,50 +152,57 @@ Edit `config/horizon.php` to allocate more workers for AI:
 
 ## MCP Server (Model Context Protocol)
 
-FusterAI exposes an MCP server so external AI agents (Claude Desktop, custom agents) can interact directly with your helpdesk.
+FusterAI exposes an MCP server so external AI agents (Claude Code, Cursor, Claude Desktop, custom agents) can work with your helpdesk directly. Every tool is limited to the signed-in user's workspace.
+
+**Endpoint:** `POST /mcp/helpdesk` (Streamable HTTP), authenticated with an OAuth 2.1 / Passport token.
 
 ### Available tools
 
 | Tool | Description |
 |---|---|
-| `get_conversation(id)` | Full conversation with all thread messages |
-| `search_conversations(query)` | Semantic search across all conversations |
-| `get_customer_history(email)` | All past conversations for a customer |
-| `search_knowledge_base(query)` | RAG search across knowledge bases |
-| `create_note(conv_id, text)` | Add an internal note to a conversation |
-| `assign_conversation(id, user)` | Assign a conversation to an agent |
+| `get_conversation` | A conversation by ID, with threads, customer info, tags and status |
+| `search_conversations` | Search conversations by subject or customer, optionally filtered by status |
+| `get_customer_history` | A customer's past conversations, open issues and contact details (by email) |
+| `create_note` | Add an internal note to a conversation (visible to agents only) |
+| `update_conversation` | Change a conversation's status, priority, assignee or tags |
 
-### Connect Claude Desktop
+### Connect with an API key
 
-1. Create a Personal Access Token in FusterAI:
-   - Settings → API Tokens → Create Token
+1. In FusterAI, go to **Settings → API Keys → Create Key** and copy the key (shown only once).
+2. Add the server to your MCP client.
 
-2. Add to your Claude Desktop config (`~/.claude/claude_desktop_config.json`):
+**Claude Code:**
+
+```bash
+claude mcp add --transport http fusterai http://localhost:8000/mcp/helpdesk \
+  --header "Authorization: Bearer your-api-key"
+```
+
+**Cursor and other clients with a JSON config:**
 
 ```json
 {
   "mcpServers": {
     "fusterai": {
-      "url": "http://localhost:8000/mcp",
+      "url": "http://localhost:8000/mcp/helpdesk",
       "headers": {
-        "Authorization": "Bearer your-personal-access-token"
+        "Authorization": "Bearer your-api-key"
       }
     }
   }
 }
 ```
 
-3. Restart Claude Desktop — FusterAI tools will appear in the tools panel.
+### Connect with OAuth 2.1
 
-### OAuth 2.1 Flow (for third-party clients)
+Clients that support MCP OAuth (for example, Claude Desktop custom connectors) only need the server URL — they discover the OAuth endpoints and open a browser to sign in. Remote clients such as Claude Desktop need FusterAI reachable at a public HTTPS URL, e.g. `https://help.example.com/mcp/helpdesk`.
 
-For OAuth-authenticated clients, Passport-issued tokens are used. The OAuth endpoints are:
+The underlying Passport endpoints are:
 
 ```
 Authorization: GET  /oauth/authorize
 Token:         POST /oauth/token
-Revoke:        POST /oauth/tokens/{id}/revoke
-MCP Server:    GET/POST /mcp
+MCP Server:    POST /mcp/helpdesk
 ```
 
 ---
@@ -253,7 +260,7 @@ Estimates vary based on conversation length and knowledge base size. Monitor act
 **To reduce costs:**
 - Use `claude-haiku-4-5-20251001` for categorization and summarization
 - Use `claude-opus-4-6` only for reply suggestions where quality matters
-- Set model per-feature in Settings → AI Config
+- Set model per-feature in AI → AI Config
 
 ---
 
@@ -261,7 +268,7 @@ Estimates vary based on conversation length and knowledge base size. Monitor act
 
 To disable specific features without removing the API key:
 
-Go to **Settings → AI Config** and toggle features off individually.
+Go to **AI → AI Config** and toggle features off individually.
 
 Or set environment variables:
 
