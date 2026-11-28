@@ -87,6 +87,35 @@ test('GenerateReplySuggestionJob creates AiSuggestion record', function () {
     )->toBeTrue();
 });
 
+test('GenerateReplySuggestionJob gives the AI the 10 most recent messages in chronological order', function () {
+    ReplySuggestionAgent::fake(['Reply']);
+
+    // beforeEach created one message "now"; add 12 newer messages plus a newer internal note.
+    foreach (range(1, 12) as $i) {
+        Thread::factory()->create([
+            'conversation_id' => $this->conversation->id,
+            'body' => "<p>Message {$i}</p>",
+            'created_at' => now()->addMinutes($i),
+        ]);
+    }
+    Thread::factory()->note()->create([
+        'conversation_id' => $this->conversation->id,
+        'body' => '<p>Internal note</p>',
+        'created_at' => now()->addMinutes(20),
+    ]);
+
+    (new GenerateReplySuggestionJob($this->conversation))->handle();
+
+    $contents = collect((new ReplySuggestionAgent($this->conversation))->messages())
+        ->map(fn ($message) => $message->content)
+        ->values()
+        ->all();
+
+    expect($contents)->toHaveCount(10)
+        ->and($contents[0])->toBe('Message 3')
+        ->and($contents[9])->toBe('Message 12');
+});
+
 test('GenerateReplySuggestionJob marks job as failed when AI throws', function () {
     ReplySuggestionAgent::fake(function () {
         throw new RuntimeException('AI provider unavailable');

@@ -20,7 +20,7 @@ class LiveChatController extends Controller
             ->where('workspace_id', $user->workspace_id)
             ->where('channel_type', 'chat')
             ->where('status', 'open')
-            ->with(['customer', 'threads' => fn ($q) => $q->latest()->limit(1)])
+            ->with('customer')
             ->orderByDesc('last_reply_at')
             ->get();
 
