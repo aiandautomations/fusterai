@@ -12,7 +12,7 @@ This guide covers both Laravel Sail (recommended) and manual installation of Fus
 - No local PHP, Node.js, or PostgreSQL required
 
 ### Manual Installation
-- **PHP 8.4+** with extensions: `pdo_pgsql`, `redis`, `pcntl`, `bcmath`, `gd`, `xml`, `sockets`
+- **PHP 8.4+** with extensions: `pdo_pgsql`, `redis`, `pcntl`, `bcmath`, `gd`, `xml`, `sockets`, `zip`, `curl`, `mbstring`
 - **PostgreSQL 15+** with [pgvector](https://github.com/pgvector/pgvector) extension
 - **Redis 7+**
 - **Node.js 20+** and npm
@@ -27,30 +27,27 @@ Laravel Sail is FusterAI's Docker-based development environment. All dependencie
 ### Step 1 — Clone the repository
 
 ```bash
-git clone https://github.com/your-org/fusterai.git
+git clone https://github.com/aiandautomations/fusterai.git
 cd fusterai
 ```
 
-### Step 2 — Install PHP dependencies
+### Step 2 — Install PHP dependencies and generate the app key
 
-No local PHP needed — use a throwaway container:
+No local PHP needed — use a throwaway container. Sail commands only work once the containers are running, so the app key is generated here too:
 
 ```bash
+cp .env.example .env
+
 docker run --rm -u "$(id -u):$(id -g)" \
     -v "$(pwd):/var/www/html" \
     -w /var/www/html \
     laravelsail/php84-composer:latest \
-    composer install --ignore-platform-reqs
+    sh -c "composer install --ignore-platform-reqs && php artisan key:generate"
 ```
 
 ### Step 3 — Configure environment
 
-```bash
-cp .env.example .env
-./vendor/bin/sail artisan key:generate
-```
-
-Open `.env` and set the required values:
+For local development the defaults work. Before exposing FusterAI to other people, open `.env` and set:
 
 ```env
 # REQUIRED — change to a strong password
@@ -117,30 +114,16 @@ Open these in your browser:
 
 ### Step 6 — Create your first workspace and admin user
 
+Run the setup wizard. It generates OAuth keys, links storage, and asks for your workspace name and admin account:
+
 ```bash
-sail artisan tinker
+sail artisan fusterai:install
+
+# …or load demo data instead (login: admin@fusterai.com / password)
+sail artisan fusterai:install --demo
 ```
 
-```php
-use App\Models\{User, Workspace};
-
-$workspace = Workspace::create([
-    'name' => 'Acme Corp',
-    'slug' => 'acme',
-]);
-
-$user = User::create([
-    'name'         => 'Admin',
-    'email'        => 'admin@acme.com',
-    'password'     => bcrypt('your-secure-password'),
-    'workspace_id' => $workspace->id,
-    'role'         => 'admin',
-]);
-
-echo "Done! Login at http://localhost:8000\n";
-```
-
-Visit http://localhost:8000 and log in with the credentials you just created.
+Visit http://localhost:8000 and log in.
 
 ---
 
@@ -165,7 +148,7 @@ cd pgvector && make && make install
 **Ubuntu/Debian:**
 
 ```bash
-# PHP 8.3
+# PHP 8.4
 sudo add-apt-repository ppa:ondrej/php
 sudo apt update
 sudo apt install -y php8.4 php8.4-cli php8.4-fpm php8.4-pgsql php8.4-redis \
@@ -202,7 +185,7 @@ CREATE EXTENSION vector;
 ### Step 3 — Clone and install dependencies
 
 ```bash
-git clone https://github.com/your-org/fusterai.git
+git clone https://github.com/aiandautomations/fusterai.git
 cd fusterai
 
 # Install PHP dependencies
@@ -238,26 +221,17 @@ REVERB_APP_KEY=your-random-key
 REVERB_APP_SECRET=your-random-secret
 ```
 
-### Step 5 — Migrate and build
+### Step 5 — Run the setup wizard and build
 
 ```bash
-# Run database migrations
-php artisan migrate
+# Migrations, OAuth keys, storage symlink, and your workspace + admin account
+php artisan fusterai:install
 
 # Build frontend assets
 npm run build
-
-# Create storage symlink (needed to serve uploaded files)
-php artisan storage:link
 ```
 
-### Step 6 — Generate OAuth keys (for REST API + MCP)
-
-```bash
-php artisan passport:keys
-```
-
-### Step 7 — Start services
+### Step 6 — Start services
 
 You need four processes running simultaneously. Use tmux, screen, or a process manager:
 
@@ -281,25 +255,7 @@ Or run all at once with the bundled dev script:
 composer run dev
 ```
 
-### Step 8 — Create first workspace and user
-
-```bash
-php artisan tinker
-```
-
-```php
-use App\Models\{User, Workspace};
-
-$workspace = Workspace::create(['name' => 'Acme Corp', 'slug' => 'acme']);
-
-User::create([
-    'name'         => 'Admin',
-    'email'        => 'admin@acme.com',
-    'password'     => bcrypt('your-secure-password'),
-    'workspace_id' => $workspace->id,
-    'role'         => 'admin',
-]);
-```
+Open http://localhost:8000 and log in with the account you created.
 
 ---
 
@@ -332,12 +288,14 @@ php artisan scout:import "App\Domains\Conversation\Models\Conversation"
 
 ## Post-Install Checklist
 
-- [ ] Log in and set workspace name (Settings → General)
-- [ ] Configure your first mailbox (Settings → Mailboxes → Add Mailbox)
-- [ ] Add AI API key if desired (Settings → AI Config)
-- [ ] Create agent user accounts (Settings → Users)
-- [ ] Import knowledge base documents for AI RAG (Knowledge Base → New)
-- [ ] Set up automation rules (Settings → Automation)
+- [ ] Log in and check your workspace name (Settings → General)
+- [ ] Configure your first mailbox (Inbox → Mailboxes → New Mailbox)
+- [ ] Add an AI API key if desired (AI → AI Config)
+- [ ] Invite your team (Settings → Team)
+- [ ] Add knowledge base documents for AI reply drafts (AI → Knowledge Base)
+- [ ] Set up automation rules (AI → Automation)
+
+Going to production? Continue with the [Deployment Guide](deployment.md).
 
 ---
 
@@ -391,6 +349,33 @@ php artisan queue:failed
 # Retry all failed jobs
 php artisan queue:retry all
 ```
+
+### Emails not arriving or sending
+
+- **Horizon must be running.** Without it, background jobs (email fetch, send, AI) are queued but never processed. Run `php artisan horizon`, or `composer run dev` which starts it for you.
+- **The scheduler must be running** to fetch email every minute: `php artisan schedule:work`. In Docker the `scheduler` container does this.
+- Check failed jobs with `php artisan queue:failed`.
+
+### App works but the inbox stays empty
+
+Add a mailbox under **Inbox → Mailboxes → New Mailbox** with your IMAP credentials. Mail is fetched on the next scheduler run.
+
+### Search returns no results
+
+- With `SCOUT_DRIVER=meilisearch`, MeiliSearch must be running and indexed:
+  ```bash
+  php artisan scout:import "App\Domains\Conversation\Models\Conversation"
+  ```
+- Or switch to `SCOUT_DRIVER=database` for zero-setup search (slower on large datasets).
+
+### AI features not appearing
+
+- Add your API key under **AI → AI Config**, or set `ANTHROPIC_API_KEY` (or `OPENAI_API_KEY`) in `.env`.
+- Horizon must be running — AI jobs run on the `ai` queue. Check them in Horizon at `/horizon`.
+
+### File uploads or attachments broken
+
+Run `php artisan storage:link` to create the public storage symlink. `fusterai:install` does this automatically.
 
 ### Permission errors on storage/
 

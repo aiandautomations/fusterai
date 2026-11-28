@@ -79,7 +79,7 @@ All configuration is done via the `.env` file. Copy `.env.example` (manual insta
 | `OPENAI_COMPATIBLE_BASE_URL` | _(empty)_ | No | Base URL for any OpenAI-compatible API (Ollama, OpenRouter, etc.) |
 | `OPENAI_COMPATIBLE_API_KEY` | _(empty)_ | No | API key for the OpenAI-compatible endpoint |
 
-> **AI feature flags** can also be toggled in Settings → AI Config in the admin panel. The env vars are used as fallbacks if no database config exists.
+> **AI feature flags** can also be toggled in AI → AI Config in the admin panel. The env vars are used as fallbacks if no database config exists.
 
 When `ANTHROPIC_API_KEY` is not set, all AI features are gracefully disabled. The helpdesk remains fully functional for email, conversations, and team collaboration.
 
