@@ -264,3 +264,20 @@ test('one inbound email still cannot create two conversations in a mailbox', fun
 
     expect(fn () => Conversation::factory()->create($attrs))->toThrow(UniqueConstraintViolationException::class);
 });
+
+test('a visitor writing to a pending chat continues it and brings it back to open', function () {
+    Queue::fake([]);
+    Event::fake();
+    $payload = ['workspace_id' => $this->workspace->id, 'visitor_id' => 'pending-visitor', 'message' => 'Hi'];
+
+    $first = $this->postJson('/api/livechat/message', $payload)->assertOk()->json('conversation_id');
+    $conversation = Conversation::find($first);
+    $conversation->update(['status' => 'pending']);
+
+    $second = $this->postJson('/api/livechat/message', [...$payload, 'message' => 'Here is the info you asked for'])
+        ->assertOk()->json('conversation_id');
+    (new HandleLiveChatMessageJob($conversation, $conversation->customer, 'Here is the info you asked for'))->handle();
+
+    expect($second)->toBe($first);
+    expect($conversation->fresh()->status->value)->toBe('open');
+});

@@ -38,7 +38,8 @@ class LiveChatService
                 ->where('customer_id', $customer->id)
                 ->where('channel_type', ChannelType::Chat)
                 ->where('channel_id', $validated['visitor_id'])
-                ->where('status', ConversationStatus::Open)
+                // Pending means "waiting for the visitor" — their next message continues that chat.
+                ->whereIn('status', [ConversationStatus::Open, ConversationStatus::Pending])
                 ->latest()
                 ->lockForUpdate()
                 ->first();

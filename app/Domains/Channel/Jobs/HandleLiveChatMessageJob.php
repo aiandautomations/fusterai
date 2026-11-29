@@ -7,6 +7,7 @@ use App\Domains\Conversation\Models\Conversation;
 use App\Domains\Conversation\Models\Thread;
 use App\Domains\Customer\Models\Customer;
 use App\Enums\ChannelType;
+use App\Enums\ConversationStatus;
 use App\Events\ConversationUpdated;
 use App\Events\NewThreadReceived;
 use Illuminate\Bus\Queueable;
@@ -42,7 +43,8 @@ class HandleLiveChatMessageJob implements ShouldQueue
             'source' => 'chat',
         ]);
 
-        $this->conversation->update(['snoozed_until' => null, 'last_reply_at' => now()]);
+        // Like an inbound email: a visitor message brings the chat back to the open inbox.
+        $this->conversation->update(['status' => ConversationStatus::Open, 'snoozed_until' => null, 'last_reply_at' => now()]);
 
         broadcast(new NewThreadReceived($thread));
         broadcast(new ConversationUpdated($this->conversation->fresh()));

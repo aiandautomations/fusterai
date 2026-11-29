@@ -19,7 +19,11 @@ return new class extends Migration
 
     public function up(): void
     {
-        DB::statement("CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS conversations_mailbox_channel_unique_non_chat ON conversations (mailbox_id, channel_id) WHERE channel_type <> 'chat'");
+        // A failed concurrent build leaves an INVALID index behind; IF NOT EXISTS would then
+        // skip the build and the old constraint would be dropped with nothing replacing it.
+        // Drop any leftover first so a retry always builds a valid index.
+        DB::statement('DROP INDEX CONCURRENTLY IF EXISTS conversations_mailbox_channel_unique_non_chat');
+        DB::statement("CREATE UNIQUE INDEX CONCURRENTLY conversations_mailbox_channel_unique_non_chat ON conversations (mailbox_id, channel_id) WHERE channel_type <> 'chat'");
         // Created with ->unique(), which Postgres stores as a table constraint.
         DB::statement('ALTER TABLE conversations DROP CONSTRAINT IF EXISTS conversations_mailbox_channel_unique');
     }

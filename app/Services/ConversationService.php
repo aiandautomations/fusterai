@@ -335,10 +335,6 @@ class ConversationService
     }
 
     /**
-     * Sidebar folder/status counts for a given user.
-     * Single query with conditional aggregates — avoids N separate COUNT queries.
-     */
-    /**
      * Where a conversation lives in the inbox for this user: its status tab, and the
      * whole team's list when it is not assigned to them, so it shows up in the list.
      */
@@ -380,6 +376,10 @@ class ConversationService
         ];
     }
 
+    /**
+     * Sidebar folder/status counts for a given user.
+     * Single query with conditional aggregates — avoids N separate COUNT queries.
+     */
     public function folderCounts(User $user): array
     {
         $row = Conversation::query()
