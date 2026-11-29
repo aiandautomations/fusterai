@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Conversations;
 
+use App\Enums\ChannelType;
 use App\Enums\ConversationPriority;
 use App\Enums\ConversationStatus;
 use Illuminate\Foundation\Http\FormRequest;
@@ -23,6 +24,7 @@ class ConversationIndexRequest extends FormRequest
             'assigned' => ['nullable', 'regex:/^(me|none|all|\d+)$/'],
             'tag' => ['nullable', 'integer'],
             'folder' => ['nullable', 'integer'],
+            'channel_type' => ['nullable', Rule::enum(ChannelType::class)],
             'view' => ['nullable', 'integer'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],

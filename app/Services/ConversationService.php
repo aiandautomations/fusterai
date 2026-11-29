@@ -335,9 +335,23 @@ class ConversationService
     }
 
     /**
-     * Sidebar folder/status counts for a given user.
-     * Single query with conditional aggregates — avoids N separate COUNT queries.
+     * Where a conversation lives in the inbox for this user: its status tab, and the
+     * whole team's list when it is not assigned to them, so it shows up in the list.
      */
+    public function inboxUrl(Conversation $conversation, User $user): string
+    {
+        $params = [
+            'conversation' => $conversation->id,
+            'status' => $conversation->snoozed_until?->isFuture() ? 'snoozed' : $conversation->status->value,
+        ];
+
+        if ($conversation->assigned_user_id !== $user->id) {
+            $params['assigned'] = 'all';
+        }
+
+        return route('conversations.index', $params, false);
+    }
+
     /**
      * Open / pending / snoozed totals for an already-filtered inbox query (status not yet applied).
      *
@@ -362,6 +376,10 @@ class ConversationService
         ];
     }
 
+    /**
+     * Sidebar folder/status counts for a given user.
+     * Single query with conditional aggregates — avoids N separate COUNT queries.
+     */
     public function folderCounts(User $user): array
     {
         $row = Conversation::query()
@@ -373,7 +391,8 @@ class ConversationService
                 COUNT(CASE WHEN status = 'closed'                                                         THEN 1 END) AS closed,
                 COUNT(CASE WHEN status = 'open'    AND (snoozed_until IS NULL OR snoozed_until <= NOW()) AND assigned_user_id = ? THEN 1 END) AS mine,
                 COUNT(CASE WHEN snoozed_until IS NOT NULL AND snoozed_until > NOW()                       THEN 1 END) AS snoozed,
-                COUNT(CASE WHEN starred                                                                THEN 1 END) AS starred
+                COUNT(CASE WHEN starred                                                                THEN 1 END) AS starred,
+                COUNT(CASE WHEN status = 'open' AND channel_type = 'chat'                                THEN 1 END) AS chats
             ", [$user->id])
             ->first();
 
@@ -384,6 +403,7 @@ class ConversationService
             'mine' => (int) ($row->mine ?? 0),
             'snoozed' => (int) ($row->snoozed ?? 0),
             'starred' => (int) ($row->starred ?? 0),
+            'chats' => (int) ($row->chats ?? 0),
         ];
     }
 }

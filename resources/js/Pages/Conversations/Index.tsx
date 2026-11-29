@@ -4,7 +4,6 @@ import AppLayout from '@/Layouts/AppLayout';
 import { Avatar, AvatarFallback, AvatarImage } from '@/Components/ui/avatar';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
-import ConversationInspector from '@/Components/conversations/ConversationInspector';
 import { cn, getInitials, sanitizeHtml } from '@/lib/utils';
 import type { Conversation, Mailbox, Tag, Thread, User, Customer, Attachment, Paginated, PageProps, Folder, CustomView } from '@/types';
 import {
@@ -15,8 +14,6 @@ import {
     StickyNoteIcon,
     XIcon,
     SearchIcon,
-    PanelRightCloseIcon,
-    PanelRightOpenIcon,
     ExternalLinkIcon,
     MailboxIcon,
     ChevronDownIcon,
@@ -37,6 +34,8 @@ import { useConversationListShortcuts, useConversationShortcuts } from '@/hooks/
 import { useConversationViewers } from '@/hooks/useConversationViewers';
 import { useAiSuggestion } from '@/hooks/useAiSuggestion';
 import AiSuggestionPanel from '@/Components/conversations/AiSuggestionPanel';
+import ConversationSidebar, { SidebarToggle, useConversationSidebar } from '@/Components/conversations/ConversationSidebar';
+import { useConversationActions } from '@/hooks/useConversationActions';
 import AttachmentPicker from '@/Components/conversations/AttachmentPicker';
 import SlotRenderer from '@/Components/SlotRenderer';
 import { toast } from 'sonner';
@@ -202,6 +201,7 @@ interface Props {
         view?: string;
         starred?: string;
         folder?: string;
+        channel_type?: string;
     };
     selected?: FullConversation | null;
     agents: { id: number; name: string; avatar?: string; status?: string }[];
@@ -454,7 +454,6 @@ function ShortcutsModal({ onClose }: { onClose: () => void }) {
             shortcuts: [
                 { key: 'j', desc: 'Next conversation' },
                 { key: 'k', desc: 'Previous conversation' },
-                { key: 'Enter / o', desc: 'Open selected conversation' },
             ],
         },
         {
@@ -912,6 +911,23 @@ export default function ConversationsIndex({
                         </div>
                     )}
 
+                    {/* Live chat filter indicator */}
+                    {filters.channel_type === 'chat' && (
+                        <div className="flex items-center gap-2 px-3 py-1.5 border-b border-border shrink-0">
+                            <span className="text-xs text-muted-foreground">Showing:</span>
+                            <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-primary/10 text-primary">
+                                Live chats
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => go({ channel_type: undefined, page: undefined })}
+                                className="text-xs text-muted-foreground hover:text-foreground"
+                            >
+                                Clear
+                            </button>
+                        </div>
+                    )}
+
                     {/* Bulk action bar — floats above list when items selected */}
                     {selectedIds.size > 0 && (
                         <div className="flex items-center gap-2 px-3 py-2 bg-primary/5 border-b border-primary/20 shrink-0 flex-wrap">
@@ -1136,7 +1152,16 @@ export default function ConversationsIndex({
                             </div>
                         </div>
                     ) : selected.channel_type === 'chat' ? (
-                        <ChatDetail key={selected.id} conversation={selected} />
+                        <ChatDetail
+                            key={selected.id}
+                            conversation={selected}
+                            mailboxes={mailboxes}
+                            agents={agents}
+                            tags={tags}
+                            folders={folders}
+                            isFollowing={isFollowing}
+                            survey={survey}
+                        />
                     ) : (
                         // Keyed per conversation so a half-written reply never carries over to another customer.
                         <EmailDetail
@@ -1327,6 +1352,29 @@ function ConversationRow({
     );
 }
 
+// ── Status + priority badges (conversation header) ────────────────────────────
+
+const PRIORITY_BADGE: Record<string, { label: string; className: string }> = {
+    low: { label: 'Low', className: 'bg-muted text-muted-foreground' },
+    normal: { label: 'Normal', className: 'bg-info/10 text-info' },
+    high: { label: 'High', className: 'bg-warning/15 text-warning' },
+    urgent: { label: 'Urgent', className: 'bg-destructive/10 text-destructive' },
+};
+
+function StatusPriorityBadges({ conversation }: { conversation: Conversation }) {
+    const priority = PRIORITY_BADGE[conversation.priority];
+    return (
+        <>
+            {priority && (
+                <span className={cn('text-[11px] px-1.5 py-0.5 rounded-md font-medium', priority.className)}>{priority.label}</span>
+            )}
+            <Badge variant={conversation.status === 'open' ? 'default' : 'secondary'} className="capitalize text-[11px] h-5 px-1.5">
+                {conversation.status}
+            </Badge>
+        </>
+    );
+}
+
 // ── Email detail view ─────────────────────────────────────────────────────────
 
 function EmailDetail({
@@ -1357,10 +1405,8 @@ function EmailDetail({
     const [sending, setSending] = useState(false);
     const [sendLaterAt, setSendLaterAt] = useState<string>('');
     const [sendLaterOpen, setSendLaterOpen] = useState(false);
-    const [inspectorOpen, setInspectorOpen] = useState(() => {
-        if (typeof window === 'undefined') return true;
-        return window.localStorage.getItem('conversation.inspector.open') !== '0';
-    });
+    const sidebar = useConversationSidebar();
+    const actions = useConversationActions(conversation, isFollowing);
     const editorRef = useRef<Editor | null>(null);
     const threadListRef = useRef<HTMLDivElement>(null);
     const viewers = useConversationViewers(conversation.id);
@@ -1374,11 +1420,6 @@ function EmailDetail({
         pickResponse,
         onKeyDown: cannedKeyDown,
     } = useCannedResponsePicker(conversation.mailbox_id ?? undefined);
-
-    useEffect(() => {
-        if (typeof window === 'undefined') return;
-        window.localStorage.setItem('conversation.inspector.open', inspectorOpen ? '1' : '0');
-    }, [inspectorOpen]);
 
     // Leave the conversation channel (used by the AI suggestion stream) when switching away.
     useEffect(() => () => window.Echo?.leave(`conversation.${conversation.id}`), [conversation.id]);
@@ -1402,7 +1443,7 @@ function EmailDetail({
         status: conversation.status,
         onFocusReply: () => openEditor('message'),
         onFocusNote: () => openEditor('note'),
-        onClose: () => updateStatus('closed'),
+        onClose: () => actions.updateStatus('closed'),
     });
 
     function sendReply(e: React.FormEvent, overrideSendAt?: string) {
@@ -1441,102 +1482,14 @@ function EmailDetail({
         });
     }
 
-    function updateStatus(status: string) {
-        router.patch(
-            `/conversations/${conversation.id}/status`,
-            { status },
-            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'counts', 'tabCounts'] },
-        );
-    }
-
-    function updatePriority(priority: string) {
-        router.patch(
-            `/conversations/${conversation.id}/priority`,
-            { priority },
-            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'counts', 'tabCounts'] },
-        );
-    }
-
-    function snoozeFor(minutes: number) {
-        const until = new Date(Date.now() + minutes * 60 * 1000).toISOString();
-        router.patch(
-            `/conversations/${conversation.id}/snooze`,
-            { until },
-            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'counts', 'tabCounts'] },
-        );
-    }
-
-    function changeMailbox(mailboxId: number) {
-        if (mailboxId === conversation.mailbox_id) return;
-        router.patch(
-            `/conversations/${conversation.id}/mailbox`,
-            { mailbox_id: mailboxId },
-            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'counts', 'tabCounts'] },
-        );
-    }
-
-    function assignTo(userId: string) {
-        router.patch(
-            `/conversations/${conversation.id}/assign`,
-            { user_id: userId || null },
-            {
-                preserveState: true,
-                preserveScroll: true,
-                only: ['selected', 'conversations', 'counts', 'tabCounts', 'isFollowing', 'survey'],
-            },
-        );
-    }
-
-    function syncTags(tagIds: number[]) {
-        router.post(
-            `/conversations/${conversation.id}/tags`,
-            { tag_ids: tagIds },
-            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'isFollowing', 'survey'] },
-        );
-    }
-
-    function syncFolders(folderIds: number[]) {
-        router.post(
-            `/conversations/${conversation.id}/folders`,
-            { folder_ids: folderIds },
-            { preserveState: true, preserveScroll: true, only: ['selected', 'isFollowing', 'survey'] },
-        );
-    }
-
-    // The star endpoint returns JSON, so it is called directly rather than as an Inertia visit.
-    function toggleStar() {
-        window.axios
-            .post(`/conversations/${conversation.id}/star`)
-            .then(() => router.reload({ only: ['selected', 'conversations', 'counts'] }));
-    }
-
-    function toggleFollow() {
-        if (isFollowing) {
-            router.delete(`/conversations/${conversation.id}/follow`, {
-                preserveState: true,
-                preserveScroll: true,
-                only: ['selected', 'isFollowing'],
-            });
-            return;
-        }
-
-        router.post(
-            `/conversations/${conversation.id}/follow`,
-            {},
-            { preserveState: true, preserveScroll: true, only: ['selected', 'isFollowing'] },
-        );
-    }
-
     const conversationLink = buildConversationLink(conversation.id);
-    const tagIds = (conversation.tags ?? []).map((tag) => tag.id);
-    const folderIds = (conversation.folders ?? []).map((folder) => folder.id);
 
     return (
         <div className="flex flex-1 min-h-0 overflow-hidden">
             {/* ── Thread + reply area ── */}
             <div className="flex-1 flex flex-col min-w-0 overflow-hidden min-h-0">
                 {/* Header */}
-                <div className="flex items-start gap-3 px-5 py-3 border-b border-border bg-background shrink-0">
+                <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3 px-4 sm:px-5 py-3 border-b border-border bg-background shrink-0">
                     <div className="flex-1 min-w-0 pt-0.5">
                         <div className="flex items-center gap-2">
                             <span className="text-[11px] font-mono text-muted-foreground/50 bg-muted/60 px-1.5 py-0.5 rounded shrink-0">
@@ -1544,8 +1497,9 @@ function EmailDetail({
                             </span>
                             <h2 className="text-sm font-semibold leading-snug line-clamp-2">{conversation.subject}</h2>
                         </div>
-                        <div className="flex items-center gap-2 mt-1">
+                        <div className="flex items-center gap-2 mt-1 flex-wrap">
                             <span className="text-xs text-muted-foreground">{conversation.mailbox?.name}</span>
+                            <StatusPriorityBadges conversation={conversation} />
                             {/* Collision detection */}
                             {viewers.length > 0 && (
                                 <span className="flex items-center gap-1 text-[11px] text-warning bg-warning/10 px-1.5 py-0.5 rounded-md">
@@ -1556,14 +1510,15 @@ function EmailDetail({
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
+                    <div className="flex items-center gap-1.5 shrink-0 sm:mt-0.5 flex-wrap">
+                        <SlotRenderer name="conversation.header.actions" props={{ conversation }} />
                         {conversation.status !== 'closed' && (
-                            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => updateStatus('closed')}>
+                            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => actions.updateStatus('closed')}>
                                 Close
                             </Button>
                         )}
                         {conversation.status !== 'open' && (
-                            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => updateStatus('open')}>
+                            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => actions.updateStatus('open')}>
                                 Reopen
                             </Button>
                         )}
@@ -1572,7 +1527,7 @@ function EmailDetail({
                                 size="sm"
                                 variant="ghost"
                                 className="h-8 text-xs text-muted-foreground hover:text-foreground"
-                                onClick={() => updateStatus('pending')}
+                                onClick={() => actions.updateStatus('pending')}
                             >
                                 <ClockIcon className="h-3.5 w-3.5 mr-1" /> Pending
                             </Button>
@@ -1591,20 +1546,13 @@ function EmailDetail({
                                     { label: '3 days', mins: 60 * 24 * 3 },
                                     { label: '1 week', mins: 60 * 24 * 7 },
                                 ].map(({ label, mins }) => (
-                                    <DropdownMenuItem key={label} onClick={() => snoozeFor(mins)} className="text-xs">
+                                    <DropdownMenuItem key={label} onClick={() => actions.snoozeFor(mins)} className="text-xs">
                                         {label}
                                     </DropdownMenuItem>
                                 ))}
                             </DropdownMenuContent>
                         </DropdownMenu>
-                        <button
-                            type="button"
-                            onClick={() => setInspectorOpen((v) => !v)}
-                            title={inspectorOpen ? 'Hide details panel' : 'Show details panel'}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
-                        >
-                            {inspectorOpen ? <PanelRightCloseIcon className="h-4 w-4" /> : <PanelRightOpenIcon className="h-4 w-4" />}
-                        </button>
+                        <SidebarToggle sidebar={sidebar} />
                         <a
                             href={conversationLink}
                             target="_blank"
@@ -1623,11 +1571,13 @@ function EmailDetail({
                         {threads.map((thread) => (
                             <EmailThreadItem key={thread.id} thread={thread} onCancelSchedule={cancelSchedule} />
                         ))}
+                        <SlotRenderer name="conversation.threads.after" props={{ conversation, threads }} />
                     </div>
                 </div>
 
                 {/* Reply editor */}
                 <div className="bg-background shrink-0 px-4 pb-4 pt-3">
+                    <SlotRenderer name="conversation.reply.before" props={{ conversation }} />
                     <div
                         className={cn(
                             'border rounded-xl overflow-hidden transition-colors',
@@ -1798,51 +1748,28 @@ function EmailDetail({
                 </div>
             </div>
 
-            {/* ── Right sidebar ── */}
-            <div
-                className={cn(
-                    'shrink-0 bg-background transition-all duration-200',
-                    inspectorOpen ? 'w-[17rem] border-l border-border flex' : 'w-0 overflow-hidden border-l-0',
-                )}
-            >
-                {inspectorOpen && (
-                    <div className="w-[17rem] flex flex-col overflow-y-auto">
-                        <AiSuggestionPanel
-                            ai={ai}
-                            aiConfigured={aiConfigured}
-                            summary={conversation.ai_summary}
-                            onAccept={(content) => {
-                                setBody(content);
-                                openEditor('message');
-                            }}
-                        />
-                        <ConversationInspector
-                            className="shrink-0 overflow-visible"
-                            conversation={conversation}
-                            agents={agents}
-                            tags={tags}
-                            folders={folders}
-                            mailboxes={mailboxes}
-                            selectedFolderIds={folderIds}
-                            isFollowing={isFollowing}
-                            onStatusChange={updateStatus}
-                            onPriorityChange={updatePriority}
-                            onAssignChange={assignTo}
-                            onMailboxChange={changeMailbox}
-                            onAddTag={(tagId) => !tagIds.includes(tagId) && syncTags([...tagIds, tagId])}
-                            onRemoveTag={(tagId) => syncTags(tagIds.filter((id) => id !== tagId))}
-                            onAddFolder={(folderId) => syncFolders([...folderIds, folderId])}
-                            onRemoveFolder={(folderId) => syncFolders(folderIds.filter((id) => id !== folderId))}
-                            onToggleFollow={toggleFollow}
-                            onToggleStar={toggleStar}
-                        />
-                        <SlotRenderer
-                            name="conversation.sidebar.bottom"
-                            props={{ conversation, survey, conversationStatus: conversation.status }}
-                        />
-                    </div>
-                )}
-            </div>
+            <ConversationSidebar
+                sidebar={sidebar}
+                conversation={conversation}
+                actions={actions}
+                agents={agents}
+                tags={tags}
+                folders={folders}
+                mailboxes={mailboxes}
+                isFollowing={isFollowing}
+                survey={survey}
+                top={
+                    <AiSuggestionPanel
+                        ai={ai}
+                        aiConfigured={aiConfigured}
+                        summary={conversation.ai_summary}
+                        onAccept={(content) => {
+                            setBody(content);
+                            openEditor('message');
+                        }}
+                    />
+                }
+            />
         </div>
     );
 }
@@ -1981,26 +1908,87 @@ function EmailThreadItem({ thread, onCancelSchedule }: { thread: FullThread; onC
 
 // ── Chat detail view ──────────────────────────────────────────────────────────
 
-function ChatDetail({ conversation }: { conversation: FullConversation }) {
+function ChatDetail({
+    conversation,
+    mailboxes,
+    agents,
+    tags,
+    folders,
+    isFollowing,
+    survey,
+}: {
+    conversation: FullConversation;
+    mailboxes: Mailbox[];
+    agents: { id: number; name: string }[];
+    tags: Tag[];
+    folders: Folder[];
+    isFollowing: boolean;
+    survey?: { rating: number; responded_at: string } | null;
+}) {
+    const [replyType, setReplyType] = useState<'message' | 'note'>('message');
     const [message, setMessage] = useState('');
     const [sending, setSending] = useState(false);
+    const [visitorTyping, setVisitorTyping] = useState(false);
+    const sidebar = useConversationSidebar();
+    const actions = useConversationActions(conversation, isFollowing);
+    const viewers = useConversationViewers(conversation.id);
     const bottomRef = useRef<HTMLDivElement>(null);
+    const inputRef = useRef<HTMLTextAreaElement>(null);
+    const agentTypingSentAt = useRef(0);
     const conversationLink = buildConversationLink(conversation.id);
 
     // New visitor messages arrive through the page's workspace listener, which reloads `selected`.
     const threads = (conversation.threads ?? []).filter((t) => t.type === 'message' || t.type === 'note');
 
-    // Auto-scroll to bottom whenever threads change
+    // Auto-scroll to the latest message; a new message also ends the visitor's typing indicator.
     useEffect(() => {
         bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+        setVisitorTyping(false);
     }, [threads.length]);
 
-    function sendMessage() {
+    // "Visitor is typing…" — broadcast by the widget on this conversation's private channel.
+    useEffect(() => {
+        const ch = window.Echo?.private(`conversation.${conversation.id}`);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        ch?.listen('.visitor.typing', () => {
+            setVisitorTyping(true);
+            clearTimeout(timer);
+            timer = setTimeout(() => setVisitorTyping(false), 3000);
+        });
+        return () => {
+            clearTimeout(timer);
+            window.Echo?.leave(`conversation.${conversation.id}`);
+        };
+    }, [conversation.id]);
+
+    function focusComposer(type: 'message' | 'note') {
+        setReplyType(type);
+        setTimeout(() => inputRef.current?.focus(), 50);
+    }
+
+    useConversationShortcuts({
+        conversationId: conversation.id,
+        status: conversation.status,
+        onFocusReply: () => focusComposer('message'),
+        onFocusNote: () => focusComposer('note'),
+        onClose: () => actions.updateStatus('closed'),
+    });
+
+    function onChange(value: string) {
+        setMessage(value);
+        // Tell the visitor an agent is typing — only for replies, never while writing an internal note.
+        if (replyType === 'message' && value.trim() && Date.now() - agentTypingSentAt.current > 2000) {
+            agentTypingSentAt.current = Date.now();
+            window.axios.post(`/live-chat/${conversation.id}/typing`).catch(() => {});
+        }
+    }
+
+    function send() {
         if (!message.trim()) return;
         setSending(true);
         router.post(
             `/conversations/${conversation.id}/threads`,
-            { body: message, type: 'message' },
+            { body: message, type: replyType },
             {
                 preserveState: true,
                 preserveScroll: true,
@@ -2009,98 +1997,150 @@ function ChatDetail({ conversation }: { conversation: FullConversation }) {
                     setMessage('');
                     setSending(false);
                 },
-                onError: () => setSending(false),
+                onError: (errors) => {
+                    setSending(false);
+                    toast.error(Object.values(errors)[0] ?? 'Could not send the message.');
+                },
             },
         );
     }
 
-    function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
-            sendMessage();
+            send();
         }
     }
 
-    function updateStatus(status: string) {
-        router.patch(
-            `/conversations/${conversation.id}/status`,
-            { status },
-            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'counts', 'tabCounts'] },
-        );
-    }
-
     return (
-        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-            {/* Header */}
-            <div className="flex items-center gap-3 px-5 py-3 border-b border-border bg-background shrink-0">
-                <div className="flex-1 min-w-0">
-                    <h2 className="text-sm font-semibold truncate">{conversation.customer?.name ?? 'Unknown'}</h2>
-                    <div className="flex items-center gap-2 mt-0.5">
-                        <Badge variant={conversation.status === 'open' ? 'default' : 'secondary'} className="capitalize text-xs">
-                            {conversation.status}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground">{conversation.mailbox?.name}</span>
+        <div className="flex flex-1 min-h-0 overflow-hidden">
+            <div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
+                {/* Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 px-4 sm:px-5 py-3 border-b border-border bg-background shrink-0">
+                    <div className="flex-1 min-w-0">
+                        <h2 className="text-sm font-semibold truncate">{conversation.customer?.name ?? 'Unknown'}</h2>
+                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                            <StatusPriorityBadges conversation={conversation} />
+                            <span className="text-xs text-muted-foreground">{conversation.mailbox?.name}</span>
+                            {viewers.length > 0 && (
+                                <span className="flex items-center gap-1 text-[11px] text-warning bg-warning/10 px-1.5 py-0.5 rounded-md">
+                                    <EyeIcon className="h-2.5 w-2.5" />
+                                    {viewers.map((v) => v.name).join(', ')} viewing
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                        <SlotRenderer name="conversation.header.actions" props={{ conversation }} />
+                        {conversation.status !== 'closed' && (
+                            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => actions.updateStatus('closed')}>
+                                Close
+                            </Button>
+                        )}
+                        {conversation.status !== 'open' && (
+                            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => actions.updateStatus('open')}>
+                                Reopen
+                            </Button>
+                        )}
+                        <SidebarToggle sidebar={sidebar} />
+                        <a
+                            href={conversationLink}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Open conversation in new tab"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
+                        >
+                            <ExternalLinkIcon className="h-4 w-4" />
+                        </a>
                     </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                    {conversation.status !== 'closed' && (
-                        <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => updateStatus('closed')}>
-                            Close
-                        </Button>
+
+                {/* Chat messages */}
+                <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-muted/10">
+                    {threads.length === 0 && (
+                        <div className="flex items-center justify-center h-full">
+                            <p className="text-sm text-muted-foreground">No messages yet</p>
+                        </div>
                     )}
-                    {conversation.status !== 'open' && (
-                        <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => updateStatus('open')}>
-                            Reopen
-                        </Button>
+                    {threads.map((thread) => (
+                        <ChatBubble key={thread.id} thread={thread} />
+                    ))}
+                    {visitorTyping && (
+                        <p className="text-xs text-muted-foreground italic px-1" aria-live="polite">
+                            {conversation.customer?.name ?? 'Visitor'} is typing…
+                        </p>
                     )}
-                    <a
-                        href={conversationLink}
-                        target="_blank"
-                        rel="noreferrer"
-                        title="Open conversation in new tab"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/20 transition-colors"
-                    >
-                        <ExternalLinkIcon className="h-4 w-4" />
-                    </a>
+                    <SlotRenderer name="conversation.threads.after" props={{ conversation, threads }} />
+                    <div ref={bottomRef} />
+                </div>
+
+                {/* Composer: reply to the visitor, or an internal note they never see */}
+                <div className="border-t border-border bg-background px-4 py-3 shrink-0">
+                    <SlotRenderer name="conversation.reply.before" props={{ conversation }} />
+                    <div className="flex items-center gap-1 mb-2">
+                        {(['message', 'note'] as const).map((t) => (
+                            <button
+                                key={t}
+                                type="button"
+                                onClick={() => focusComposer(t)}
+                                className={cn(
+                                    'flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all',
+                                    replyType === t
+                                        ? t === 'message'
+                                            ? 'bg-primary/10 text-primary'
+                                            : 'bg-warning/10 text-warning'
+                                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/50',
+                                )}
+                            >
+                                {t === 'message' ? (
+                                    <>
+                                        <SendIcon className="h-3 w-3" /> Reply
+                                    </>
+                                ) : (
+                                    <>
+                                        <StickyNoteIcon className="h-3 w-3" /> Note
+                                    </>
+                                )}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="flex items-end gap-2">
+                        <textarea
+                            ref={inputRef}
+                            rows={2}
+                            className={cn(
+                                'flex-1 resize-none text-sm border rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-ring',
+                                replyType === 'note' ? 'border-warning/40 bg-warning/5' : 'border-input bg-background',
+                            )}
+                            placeholder={
+                                replyType === 'message'
+                                    ? 'Type a message… (Enter to send, Shift+Enter for a new line)'
+                                    : 'Write an internal note — the visitor will not see it'
+                            }
+                            value={message}
+                            onChange={(e) => onChange(e.target.value)}
+                            onKeyDown={handleKeyDown}
+                            disabled={sending}
+                        />
+                        <Button type="button" size="sm" className="h-9 px-4" onClick={send} disabled={sending || !message.trim()}>
+                            <SendIcon className="h-4 w-4" />
+                            <span className="ml-1.5">{replyType === 'message' ? 'Send' : 'Add Note'}</span>
+                        </Button>
+                    </div>
                 </div>
             </div>
 
-            {/* Chat messages */}
-            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-muted/10">
-                {threads.length === 0 && (
-                    <div className="flex items-center justify-center h-full">
-                        <p className="text-sm text-muted-foreground">No messages yet</p>
-                    </div>
-                )}
-                {threads.map((thread) => (
-                    <ChatBubble key={thread.id} thread={thread} />
-                ))}
-                <div ref={bottomRef} />
-            </div>
-
-            {/* Input */}
-            <div className="border-t border-border bg-background px-4 py-3 shrink-0">
-                <div className="flex items-center gap-2">
-                    <input
-                        type="text"
-                        className="flex-1 text-sm border border-input rounded-full px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ring bg-background"
-                        placeholder="Type a message…"
-                        value={message}
-                        onChange={(e) => setMessage(e.target.value)}
-                        onKeyDown={handleKeyDown}
-                        disabled={sending}
-                    />
-                    <Button
-                        type="button"
-                        size="sm"
-                        className="h-9 px-4 rounded-full"
-                        onClick={sendMessage}
-                        disabled={sending || !message.trim()}
-                    >
-                        <SendIcon className="h-4 w-4" />
-                    </Button>
-                </div>
-            </div>
+            <ConversationSidebar
+                sidebar={sidebar}
+                conversation={conversation}
+                actions={actions}
+                agents={agents}
+                tags={tags}
+                folders={folders}
+                mailboxes={mailboxes}
+                isFollowing={isFollowing}
+                survey={survey}
+            />
         </div>
     );
 }
@@ -2109,19 +2149,23 @@ function ChatDetail({ conversation }: { conversation: FullConversation }) {
 
 function ChatBubble({ thread }: { thread: FullThread }) {
     const isFromCustomer = !!thread.customer_id;
+    const isNote = thread.type === 'note';
     const author = isFromCustomer ? thread.customer : thread.user;
 
     return (
         <div className={cn('flex flex-col', isFromCustomer ? 'items-start' : 'items-end')}>
             <span className="text-xs text-muted-foreground mb-1 px-1">
                 {author?.name ?? 'Unknown'} · {relativeTime(thread.created_at)}
+                {isNote && <span className="ml-1.5 font-semibold uppercase text-[10px] text-amber-700 dark:text-amber-400">Note</span>}
             </span>
             <div
                 className={cn(
-                    'max-w-[70%] px-4 py-2 text-sm leading-relaxed prose prose-sm max-w-none',
-                    isFromCustomer
-                        ? 'bg-muted rounded-2xl rounded-tl-sm text-foreground'
-                        : 'bg-primary text-primary-foreground rounded-2xl rounded-tr-sm prose-invert',
+                    'max-w-[70%] px-4 py-2 text-sm leading-relaxed prose prose-sm max-w-none whitespace-pre-wrap',
+                    isNote
+                        ? 'bg-amber-50 border border-amber-200/70 text-foreground rounded-2xl rounded-tr-sm dark:bg-amber-950/20 dark:border-amber-800/30'
+                        : isFromCustomer
+                          ? 'bg-muted rounded-2xl rounded-tl-sm text-foreground'
+                          : 'bg-primary text-primary-foreground rounded-2xl rounded-tr-sm prose-invert',
                 )}
                 dangerouslySetInnerHTML={{ __html: sanitizeHtml(thread.body) }}
             />

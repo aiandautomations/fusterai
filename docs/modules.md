@@ -265,11 +265,18 @@ export default function SidebarPanel({ conversation }: Props) {
 
 ### Register with the slot renderer
 
-In the main app, the `<SlotRenderer>` component renders all registered module components:
+In the main app, the `<SlotRenderer>` component renders all registered module components. The inbox's conversation view (email and live chat) provides these slots:
+
+| Slot | Where | Props |
+|---|---|---|
+| `conversation.header.actions` | Conversation header, before the action buttons | `{ conversation }` |
+| `conversation.threads.after` | Below the message thread | `{ conversation, threads }` |
+| `conversation.reply.before` | Above the reply box | `{ conversation }` |
+| `conversation.sidebar.bottom` | Bottom of the details panel | `{ conversation, survey, conversationStatus }` |
 
 ```tsx
-// This is already in the ConversationShow layout
-<SlotRenderer name="conversation.sidebar.bottom" props={{ conversation }} />
+// Already rendered by the conversation details panel (ConversationSidebar)
+<SlotRenderer name="conversation.sidebar.bottom" props={{ conversation, survey, conversationStatus: conversation.status }} />
 ```
 
 ---

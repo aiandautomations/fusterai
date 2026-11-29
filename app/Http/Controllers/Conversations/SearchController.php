@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Conversations;
 
 use App\Domains\Conversation\Models\Conversation;
 use App\Http\Controllers\Controller;
+use App\Services\ConversationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class SearchController extends Controller
 {
+    public function __construct(private ConversationService $service) {}
+
     public function index(Request $request): JsonResponse
     {
         $query = $request->get('q', '');
@@ -33,7 +36,7 @@ class SearchController extends Controller
                 'status' => $c->status,
                 'customer' => $c->customer?->name,
                 'mailbox' => $c->mailbox?->name,
-                'url' => "/conversations/{$c->id}",
+                'url' => $this->service->inboxUrl($c, $request->user()),
             ]),
         ]);
     }

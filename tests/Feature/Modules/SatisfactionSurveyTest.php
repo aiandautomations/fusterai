@@ -284,10 +284,6 @@ test('conversation screens receive the CSAT rating as a 1-5 number', function ()
     SurveyResponse::create(['conversation_id' => $conversation->id, 'customer_id' => $this->customer->id, 'rating' => 5, 'responded_at' => now()]);
 
     $this->actingAs($this->agent)
-        ->get("/conversations/{$conversation->id}")
-        ->assertInertia(fn ($page) => $page->where('survey.rating', 5));
-
-    $this->actingAs($this->agent)
         ->get("/conversations?status=closed&conversation={$conversation->id}")
         ->assertInertia(fn ($page) => $page->where('survey.rating', 5));
 

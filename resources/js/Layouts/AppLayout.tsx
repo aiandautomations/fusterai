@@ -155,10 +155,10 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
         }));
     }
 
-    function navClass(href: string) {
+    function navClass(href: string, active = path.startsWith(href)) {
         return cn(
             'group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-all duration-150 cursor-pointer',
-            path.startsWith(href)
+            active
                 ? 'bg-sidebar-primary text-sidebar-primary-foreground shadow-sm'
                 : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground',
             sidebarCollapsed && 'justify-center px-2',
@@ -198,6 +198,9 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
     ];
 
     const isCommunicationWorkspace = path.startsWith('/conversations') || path.startsWith('/live-chat');
+    // Live chats are the inbox filtered to the chat channel (the old /live-chat page redirects here).
+    const liveChatHref = '/conversations?channel_type=chat&status=open&assigned=all';
+    const liveChatActive = path.startsWith('/conversations') && searchParams.get('channel_type') === 'chat';
     const sidebarCollapsed = collapsed;
     const inboxNavActive = ['/mailboxes', '/tags', '/settings/folders', '/settings/canned-responses'].some((h) => path.startsWith(h));
     const customersNavActive = path.startsWith('/customers');
@@ -323,7 +326,11 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
                                 <Link href="/dashboard" className={navClass('/dashboard')} title="Dashboard">
                                     <LayoutDashboardIcon className="h-4 w-4 shrink-0" />
                                 </Link>
-                                <Link href="/conversations" className={navClass('/conversations')} title="Inbox">
+                                <Link
+                                    href="/conversations"
+                                    className={navClass('/conversations', path.startsWith('/conversations') && !liveChatActive)}
+                                    title="Inbox"
+                                >
                                     <InboxIcon className="h-4 w-4 shrink-0" />
                                 </Link>
                                 <Link href="/tags" className={navClass('/tags')} title="Tags">
@@ -332,7 +339,7 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
                                 <Link href="/settings/folders" className={navClass('/settings/folders')} title="Folders">
                                     <FolderIcon className="h-4 w-4 shrink-0" />
                                 </Link>
-                                <Link href="/live-chat" className={navClass('/live-chat')} title="Live Chat">
+                                <Link href={liveChatHref} className={navClass(liveChatHref, liveChatActive)} title="Live Chat">
                                     <MessageSquareIcon className="h-4 w-4 shrink-0" />
                                 </Link>
                             </>
@@ -556,9 +563,10 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
                                 </div>
 
                                 <div className="my-1.5 h-px bg-sidebar-muted/75" />
-                                <Link href="/live-chat" className={navClass('/live-chat')}>
+                                <Link href={liveChatHref} className={navClass(liveChatHref, liveChatActive)}>
                                     <MessageSquareIcon className="h-4 w-4 shrink-0" />
-                                    <span>Live Chat</span>
+                                    <span className="flex-1">Live Chat</span>
+                                    {(counts?.chats ?? 0) > 0 && <span className="text-xs opacity-60">{counts?.chats}</span>}
                                 </Link>
                             </>
                         ) : (
@@ -570,13 +578,17 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
                                 <p className="px-2.5 pt-3 pb-1 text-[11px] font-semibold text-sidebar-foreground/50 uppercase tracking-[0.12em]">
                                     Communication
                                 </p>
-                                <Link href="/conversations" className={navClass('/conversations')}>
+                                <Link
+                                    href="/conversations"
+                                    className={navClass('/conversations', path.startsWith('/conversations') && !liveChatActive)}
+                                >
                                     <InboxIcon className="h-4 w-4 shrink-0" />
                                     <span>Inbox</span>
                                 </Link>
-                                <Link href="/live-chat" className={navClass('/live-chat')}>
+                                <Link href={liveChatHref} className={navClass(liveChatHref, liveChatActive)}>
                                     <MessageSquareIcon className="h-4 w-4 shrink-0" />
-                                    <span>Live Chat</span>
+                                    <span className="flex-1">Live Chat</span>
+                                    {(counts?.chats ?? 0) > 0 && <span className="text-xs opacity-60">{counts?.chats}</span>}
                                 </Link>
                             </div>
                         )}

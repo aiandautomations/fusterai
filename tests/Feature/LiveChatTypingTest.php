@@ -123,3 +123,15 @@ test('visitor typing is rejected for a conversation owned by another visitor', f
 
     Event::assertNotDispatched(VisitorTyping::class);
 });
+
+test('agent typing is forbidden for a chat in a mailbox the agent cannot access', function () {
+    Event::fake();
+    $other = Mailbox::factory()->create(['workspace_id' => $this->workspace->id]);
+    $this->agent->mailboxes()->attach($other->id);
+
+    $this->actingAs($this->agent)
+        ->postJson("/live-chat/{$this->conversation->id}/typing")
+        ->assertForbidden();
+
+    Event::assertNotDispatched(AgentTyping::class);
+});

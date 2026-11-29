@@ -3,6 +3,7 @@
 namespace App\Events;
 
 use App\Domains\Conversation\Models\Thread;
+use App\Enums\ThreadType;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -26,7 +27,8 @@ class NewThreadReceived implements ShouldBroadcast
 
         // Visitor widgets are not logged in, so they listen on a public channel named
         // after the visitor's random ID (not the guessable conversation ID).
-        if ($this->thread->source === 'chat' && $this->thread->conversation?->channel_id) {
+        // Only real messages reach the visitor; internal notes and activity stay agent-only.
+        if ($this->thread->type === ThreadType::Message && $this->thread->source === 'chat' && $this->thread->conversation?->channel_id) {
             $channels[] = new Channel($this->thread->conversation->visitorChannel());
         }
 

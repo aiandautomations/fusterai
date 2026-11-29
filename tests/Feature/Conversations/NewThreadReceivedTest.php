@@ -111,3 +111,16 @@ test('NewThreadReceived broadcasts chat threads on the visitor channel, not the 
     ]);
     expect($channelNames)->not->toContain("livechat.{$this->conversation->id}");
 });
+
+test('internal notes on a chat never go to the visitor channel', function () {
+    $this->conversation->update(['channel_type' => 'chat', 'channel_id' => 'visitor-uuid-123']);
+    $note = Thread::factory()->create([
+        'conversation_id' => $this->conversation->id,
+        'source' => 'chat',
+        'type' => 'note',
+    ]);
+
+    $channelNames = array_map(fn ($ch) => $ch->name, (new NewThreadReceived($note))->broadcastOn());
+
+    expect($channelNames)->toBe(["private-conversation.{$this->conversation->id}"]);
+});

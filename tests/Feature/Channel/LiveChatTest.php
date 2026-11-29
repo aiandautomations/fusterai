@@ -4,7 +4,9 @@ use App\Domains\Channel\Jobs\HandleLiveChatMessageJob;
 use App\Domains\Conversation\Models\Conversation;
 use App\Domains\Conversation\Models\Thread;
 use App\Domains\Customer\Models\Customer;
+use App\Domains\Mailbox\Models\Mailbox;
 use App\Models\Workspace;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 
@@ -61,13 +63,12 @@ test('live chat agent console requires auth', function () {
     $this->get('/live-chat')->assertRedirect('/login');
 });
 
-test('authenticated agent can view live chat console', function () {
+test('the old live chat page opens the inbox filtered to open chats', function () {
     $user = agentUser($this->workspace);
 
     $this->actingAs($user)
         ->get('/live-chat')
-        ->assertOk()
-        ->assertInertia(fn ($p) => $p->component('LiveChat/Index')->has('conversations'));
+        ->assertRedirect('/conversations?channel_type=chat&status=open&assigned=all');
 });
 
 test('HandleLiveChatMessageJob creates a thread on the conversation', function () {
@@ -212,4 +213,71 @@ test('visitor message brings a snoozed chat back to the inbox', function () {
     (new HandleLiveChatMessageJob($conversation, $customer, 'Are you there?'))->handle();
 
     expect($conversation->fresh()->snoozed_until)->toBeNull();
+});
+
+test('new widget chats go into the workspace chat mailbox', function () {
+    Queue::fake([]);
+    Mailbox::factory()->create(['workspace_id' => $this->workspace->id, 'channel_type' => 'email']);
+    $chatMailbox = Mailbox::factory()->create(['workspace_id' => $this->workspace->id, 'channel_type' => 'chat', 'active' => true]);
+
+    $id = $this->postJson('/api/livechat/message', [
+        'workspace_id' => $this->workspace->id,
+        'visitor_id' => 'visitor-mailbox-1',
+        'message' => 'Hi',
+    ])->assertOk()->json('conversation_id');
+
+    expect(Conversation::find($id)->mailbox_id)->toBe($chatMailbox->id);
+});
+
+test('widget chats have no mailbox when the workspace has no chat mailbox', function () {
+    Queue::fake([]);
+    Mailbox::factory()->create(['workspace_id' => $this->workspace->id, 'channel_type' => 'chat', 'active' => false]);
+
+    $id = $this->postJson('/api/livechat/message', [
+        'workspace_id' => $this->workspace->id,
+        'visitor_id' => 'visitor-mailbox-2',
+        'message' => 'Hi',
+    ])->assertOk()->json('conversation_id');
+
+    expect(Conversation::find($id)->mailbox_id)->toBeNull();
+});
+
+test('a returning visitor can start a new chat after their previous one was closed', function () {
+    Queue::fake([]);
+    Mailbox::factory()->create(['workspace_id' => $this->workspace->id, 'channel_type' => 'chat', 'active' => true]);
+    $payload = ['workspace_id' => $this->workspace->id, 'visitor_id' => 'returning-visitor', 'message' => 'Hi'];
+
+    $first = $this->postJson('/api/livechat/message', $payload)->assertOk()->json('conversation_id');
+    Conversation::find($first)->update(['status' => 'closed']);
+    $second = $this->postJson('/api/livechat/message', $payload)->assertOk()->json('conversation_id');
+
+    expect($second)->not->toBe($first);
+    expect(Conversation::find($second)->mailbox_id)->toBe(Conversation::find($first)->mailbox_id);
+});
+
+test('one inbound email still cannot create two conversations in a mailbox', function () {
+    $mailbox = Mailbox::factory()->create(['workspace_id' => $this->workspace->id, 'channel_type' => 'email']);
+    $customer = Customer::factory()->create(['workspace_id' => $this->workspace->id]);
+    $attrs = ['workspace_id' => $this->workspace->id, 'mailbox_id' => $mailbox->id, 'customer_id' => $customer->id, 'channel_type' => 'email', 'channel_id' => '<same-message-id@example.com>'];
+
+    Conversation::factory()->create($attrs);
+
+    expect(fn () => Conversation::factory()->create($attrs))->toThrow(UniqueConstraintViolationException::class);
+});
+
+test('a visitor writing to a pending chat continues it and brings it back to open', function () {
+    Queue::fake([]);
+    Event::fake();
+    $payload = ['workspace_id' => $this->workspace->id, 'visitor_id' => 'pending-visitor', 'message' => 'Hi'];
+
+    $first = $this->postJson('/api/livechat/message', $payload)->assertOk()->json('conversation_id');
+    $conversation = Conversation::find($first);
+    $conversation->update(['status' => 'pending']);
+
+    $second = $this->postJson('/api/livechat/message', [...$payload, 'message' => 'Here is the info you asked for'])
+        ->assertOk()->json('conversation_id');
+    (new HandleLiveChatMessageJob($conversation, $conversation->customer, 'Here is the info you asked for'))->handle();
+
+    expect($second)->toBe($first);
+    expect($conversation->fresh()->status->value)->toBe('open');
 });
