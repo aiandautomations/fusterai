@@ -24,6 +24,12 @@ export interface PageProps {
     [key: string]: unknown;
     auth: {
         user: User;
+        can: {
+            manageSettings?: boolean;
+            accessReports?: boolean;
+            manageKnowledgeBase?: boolean;
+            manageAutomation?: boolean;
+        };
     };
     flash: {
         success?: string;

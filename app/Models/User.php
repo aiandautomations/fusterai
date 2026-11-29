@@ -69,6 +69,23 @@ class User extends Authenticatable implements OAuthenticatable
             ->withPivot('permissions');
     }
 
+    /**
+     * Mailbox IDs this user is limited to, or null when they can see every mailbox
+     * (admins, and agents without explicit mailbox assignments).
+     *
+     * @return array<int>|null
+     */
+    public function restrictedMailboxIds(): ?array
+    {
+        if ($this->isAdmin()) {
+            return null;
+        }
+
+        $ids = $this->mailboxes()->pluck('mailboxes.id')->map(fn ($id) => (int) $id)->all();
+
+        return $ids === [] ? null : $ids;
+    }
+
     public function assignedConversations(): HasMany
     {
         return $this->hasMany(Conversation::class, 'assigned_user_id');

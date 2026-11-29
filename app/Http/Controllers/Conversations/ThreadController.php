@@ -44,7 +44,7 @@ class ThreadController extends Controller
             404,
         );
 
-        $thread->update(['send_at' => null]);
+        $this->service->cancelScheduled($thread);
 
         return response()->json(['ok' => true]);
     }

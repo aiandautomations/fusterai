@@ -81,9 +81,18 @@ class Conversation extends Model
 
     public function toSearchableArray(): array
     {
+        // The database engine runs a LIKE on every key here, so it may only list real columns.
+        if (config('scout.driver') === 'database') {
+            return [
+                'id' => $this->id,
+                'subject' => $this->subject,
+            ];
+        }
+
         return [
             'id' => $this->id,
             'workspace_id' => $this->workspace_id,
+            'mailbox_id' => $this->mailbox_id,
             'subject' => $this->subject,
             'status' => $this->status,
             'priority' => $this->priority,
@@ -178,6 +187,19 @@ class Conversation extends Model
     public function scopeForMailbox(Builder $query, int $mailboxId): Builder
     {
         return $query->where('mailbox_id', $mailboxId);
+    }
+
+    /**
+     * Conversations the user may see: same workspace, and for non-admins with
+     * mailbox assignments, only those mailboxes (mirrors ConversationPolicy::view).
+     */
+    public function scopeAccessibleBy(Builder $query, User $user): Builder
+    {
+        $query->where('workspace_id', $user->workspace_id);
+
+        $mailboxIds = $user->restrictedMailboxIds();
+
+        return $mailboxIds === null ? $query : $query->whereIn('mailbox_id', $mailboxIds);
     }
 
     public function scopeSnoozed(Builder $query): Builder

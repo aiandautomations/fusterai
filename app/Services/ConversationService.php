@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Notifications\ConversationAssignedNotification;
 use App\Support\Hooks;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Support\Facades\DB;
 
 class ConversationService
@@ -32,10 +33,14 @@ class ConversationService
     public function create(array $validated, int $workspaceId, User $actor): array
     {
         [$conversation, $thread] = DB::transaction(function () use ($validated, $workspaceId, $actor) {
+            // Agents can write to someone who has never contacted support yet.
+            $customerId = $validated['customer_id']
+                ?? Customer::resolveOrCreate($workspaceId, $validated['customer_email'])->id;
+
             $conversation = Conversation::create([
                 'workspace_id' => $workspaceId,
                 'mailbox_id' => $validated['mailbox_id'],
-                'customer_id' => $validated['customer_id'],
+                'customer_id' => $customerId,
                 'subject' => $validated['subject'],
                 'status' => ConversationStatus::Open,
                 'priority' => ConversationPriority::Normal,
@@ -333,10 +338,35 @@ class ConversationService
      * Sidebar folder/status counts for a given user.
      * Single query with conditional aggregates — avoids N separate COUNT queries.
      */
+    /**
+     * Open / pending / snoozed totals for an already-filtered inbox query (status not yet applied).
+     *
+     * @param  EloquentBuilder<Conversation>  $query
+     * @return array{open: int, pending: int, snoozed: int}
+     */
+    public function statusCounts(EloquentBuilder $query): array
+    {
+        $row = $query->toBase()
+            ->reorder()
+            ->selectRaw("
+                COUNT(CASE WHEN status = 'open'    AND (snoozed_until IS NULL OR snoozed_until <= NOW()) THEN 1 END) AS open,
+                COUNT(CASE WHEN status = 'pending' AND (snoozed_until IS NULL OR snoozed_until <= NOW()) THEN 1 END) AS pending,
+                COUNT(CASE WHEN snoozed_until IS NOT NULL AND snoozed_until > NOW()                       THEN 1 END) AS snoozed
+            ")
+            ->first();
+
+        return [
+            'open' => (int) ($row->open ?? 0),
+            'pending' => (int) ($row->pending ?? 0),
+            'snoozed' => (int) ($row->snoozed ?? 0),
+        ];
+    }
+
     public function folderCounts(User $user): array
     {
-        $row = DB::table('conversations')
-            ->where('workspace_id', $user->workspace_id)
+        $row = Conversation::query()
+            ->accessibleBy($user)
+            ->toBase()
             ->selectRaw("
                 COUNT(CASE WHEN status = 'open'    AND (snoozed_until IS NULL OR snoozed_until <= NOW()) THEN 1 END) AS open,
                 COUNT(CASE WHEN status = 'pending'                                                        THEN 1 END) AS pending,

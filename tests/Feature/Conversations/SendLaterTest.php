@@ -6,7 +6,9 @@ use App\Domains\Conversation\Models\Thread;
 use App\Domains\Customer\Models\Customer;
 use App\Domains\Mailbox\Models\Mailbox;
 use App\Models\Workspace;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     Queue::fake();
@@ -78,7 +80,10 @@ test('no send_at stores thread without scheduling', function () {
 
 // ── Cancel schedule ───────────────────────────────────────────────────────────
 
-test('agent can cancel a scheduled thread', function () {
+test('cancelling a scheduled thread removes it, since it was never sent', function () {
+    Storage::fake(config('filesystems.default'));
+    $path = UploadedFile::fake()->create('quote.pdf', 10)->store('attachments/'.$this->conversation->id, config('filesystems.default'));
+
     $thread = Thread::factory()->create([
         'conversation_id' => $this->conversation->id,
         'user_id' => $this->agent->id,
@@ -86,13 +91,15 @@ test('agent can cancel a scheduled thread', function () {
         'body' => 'Scheduled',
         'send_at' => now()->addHours(2),
     ]);
+    $thread->attachments()->create(['filename' => 'quote.pdf', 'path' => $path, 'mime_type' => 'application/pdf', 'size' => 10]);
 
     $this->actingAs($this->agent)
         ->deleteJson("/conversations/{$this->conversation->id}/threads/{$thread->id}/schedule")
         ->assertOk()
         ->assertJson(['ok' => true]);
 
-    expect($thread->fresh()->send_at)->toBeNull();
+    expect($thread->fresh())->toBeNull();
+    Storage::disk(config('filesystems.default'))->assertMissing($path);
 });
 
 test('cannot cancel a thread that is not scheduled', function () {

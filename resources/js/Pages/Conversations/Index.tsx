@@ -25,13 +25,21 @@ import {
     PencilIcon,
     Trash2Icon,
     StarIcon,
+    EyeIcon,
+    BrainIcon,
 } from 'lucide-react';
 import ViewBuilderModal from '@/Components/ViewBuilderModal';
 import { Checkbox } from '@/Components/ui/checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/Components/ui/dropdown-menu';
 import RichTextEditor from '@/Components/RichTextEditor';
 import type { Editor } from '@tiptap/react';
-import { useConversationListShortcuts } from '@/hooks/useConversationShortcuts';
+import { useConversationListShortcuts, useConversationShortcuts } from '@/hooks/useConversationShortcuts';
+import { useConversationViewers } from '@/hooks/useConversationViewers';
+import { useAiSuggestion } from '@/hooks/useAiSuggestion';
+import AiSuggestionPanel from '@/Components/conversations/AiSuggestionPanel';
+import AttachmentPicker from '@/Components/conversations/AttachmentPicker';
+import SlotRenderer from '@/Components/SlotRenderer';
+import { toast } from 'sonner';
 
 // ── Canned response picker (Tiptap-aware) ─────────────────────────────────────
 
@@ -172,6 +180,7 @@ interface FullConversation extends Conversation {
     tags: Tag[];
     folders?: Folder[];
     followers?: Pick<User, 'id' | 'name' | 'avatar'>[];
+    aiSuggestions?: { id: number; content: string }[];
 }
 
 interface Props {
@@ -180,6 +189,7 @@ interface Props {
     tags: Tag[];
     folders: Folder[];
     counts: Record<string, number>;
+    tabCounts: { open: number; pending: number; snoozed: number };
     filters: {
         status?: string;
         mailbox?: string;
@@ -191,6 +201,7 @@ interface Props {
         date_to?: string;
         view?: string;
         starred?: string;
+        folder?: string;
     };
     selected?: FullConversation | null;
     agents: { id: number; name: string; avatar?: string; status?: string }[];
@@ -270,7 +281,8 @@ function NewConversationModal({ mailboxes, onClose }: { mailboxes: Mailbox[]; on
             {
                 mailbox_id: mailboxId,
                 subject,
-                customer_id: selectedCustomer.id,
+                // id 0 = a new contact typed in by email; the server creates the customer.
+                ...(selectedCustomer.id ? { customer_id: selectedCustomer.id } : { customer_email: selectedCustomer.email }),
                 body,
             },
             {
@@ -362,8 +374,25 @@ function NewConversationModal({ mailboxes, onClose }: { mailboxes: Mailbox[]; on
                                         </div>
                                     )}
                                     {showDropdown && customerOptions.length === 0 && customerQuery.trim() && (
-                                        <div className="absolute top-full left-0 right-0 mt-1 bg-popover border border-border rounded-lg shadow-lg z-10 px-3 py-2 text-sm text-muted-foreground">
-                                            No customers found
+                                        <div className="absolute top-full left-0 right-0 mt-1 bg-popover border border-border rounded-lg shadow-lg z-10 overflow-hidden">
+                                            {/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerQuery.trim()) ? (
+                                                <button
+                                                    type="button"
+                                                    onMouseDown={() => {
+                                                        const email = customerQuery.trim().toLowerCase();
+                                                        setSelectedCustomer({ id: 0, name: 'New customer', email });
+                                                        setShowDropdown(false);
+                                                    }}
+                                                    className="w-full text-left px-3 py-2 text-sm hover:bg-muted/60 transition-colors"
+                                                >
+                                                    <PlusIcon className="inline h-3.5 w-3.5 mr-1.5 -mt-0.5" />
+                                                    New customer: <span className="font-medium">{customerQuery.trim()}</span>
+                                                </button>
+                                            ) : (
+                                                <p className="px-3 py-2 text-sm text-muted-foreground">
+                                                    No customers found — type a full email to add a new one
+                                                </p>
+                                            )}
                                         </div>
                                     )}
                                 </div>
@@ -497,7 +526,7 @@ export default function ConversationsIndex({
     mailboxes,
     tags,
     folders,
-    counts,
+    tabCounts,
     filters,
     selected,
     agents,
@@ -514,7 +543,6 @@ export default function ConversationsIndex({
     const [editingView, setEditingView] = useState<CustomView | null>(null);
     const [saveAsFilters, setSaveAsFilters] = useState<Record<string, string | undefined> | undefined>(undefined);
     const [mobileShowDetail, setMobileShowDetail] = useState(!!selected);
-    const appliedAgentDefaultRef = useRef(false);
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
     const [bulkLoading, setBulkLoading] = useState(false);
     const [starredOverrides, setStarredOverrides] = useState<Record<number, boolean>>({});
@@ -575,19 +603,20 @@ export default function ConversationsIndex({
 
     async function bulkAction(action: string, extra: Record<string, unknown> = {}) {
         if (selectedIds.size === 0) return;
+        if (action === 'spam' && !confirm(`Mark ${selectedIds.size} conversation(s) as spam?`)) return;
         setBulkLoading(true);
         try {
-            await fetch('/conversations/bulk', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-                body: JSON.stringify({ ids: [...selectedIds], action, ...extra }),
+            const { data } = await window.axios.post<{ updated: number }>('/conversations/bulk', {
+                ids: [...selectedIds],
+                action,
+                ...extra,
             });
+            toast.success(`${data.updated} conversation(s) updated`);
             setSelectedIds(new Set());
-            router.reload({ only: ['conversations', 'counts'] });
+            router.reload({ only: ['conversations', 'counts', 'tabCounts'] });
+        } catch {
+            // Keep the selection so the agent can retry.
+            toast.error('Bulk action failed. Nothing was changed — please try again.');
         } finally {
             setBulkLoading(false);
         }
@@ -606,30 +635,27 @@ export default function ConversationsIndex({
         );
     }
 
-    // Agent default: open list scoped to self unless an explicit assignment filter is provided.
-    useEffect(() => {
-        if (!isAgent || appliedAgentDefaultRef.current || filters.assigned !== undefined) return;
-
-        appliedAgentDefaultRef.current = true;
-        router.get('/conversations', { ...filters, assigned: 'me' }, { preserveScroll: true, replace: true });
-    }, [isAgent, filters]);
-
-    // Real-time: reload list when a conversation is updated in this workspace
+    // Real-time: reload the list when a conversation changes, and the open
+    // conversation too when it is the one that changed (e.g. a new customer message).
+    const selectedIdRef = useRef(currentSelectedId);
+    selectedIdRef.current = currentSelectedId;
     useEffect(() => {
         const ch = window.Echo?.private(`workspace.${auth.user?.workspace_id}`);
-        ch?.listen('.conversation.updated', () => {
-            router.reload({ only: ['conversations', 'counts'] });
+        ch?.listen('.conversation.updated', (e: { id: number }) => {
+            const only = ['conversations', 'counts', 'tabCounts'];
+            router.reload({ only: e.id === selectedIdRef.current ? [...only, 'selected'] : only });
         });
         return () => ch?.stopListening('.conversation.updated');
     }, [auth.user?.workspace_id]);
 
     const statusTabs = [
-        { key: 'open', label: 'Open', count: counts.open },
-        { key: 'pending', label: 'Pending', count: counts.pending },
-        { key: 'snoozed', label: 'Snoozed', count: counts.snoozed },
+        { key: 'open', label: 'Open', count: tabCounts.open },
+        { key: 'pending', label: 'Pending', count: tabCounts.pending },
+        { key: 'snoozed', label: 'Snoozed', count: tabCounts.snoozed },
         { key: 'closed', label: 'Closed' },
     ];
     const activeTag = tags.find((tag) => String(tag.id) === filters.tag);
+    const activeFolder = folders.find((folder) => String(folder.id) === filters.folder);
 
     return (
         <AppLayout
@@ -764,7 +790,7 @@ export default function ConversationsIndex({
                                 return (
                                     <button
                                         key={value}
-                                        onClick={() => go({ assigned: value === 'all' ? undefined : value, page: undefined })}
+                                        onClick={() => go({ assigned: value, page: undefined })}
                                         className={cn(
                                             'rounded-md px-2.5 py-1 text-[11px] font-medium transition-all whitespace-nowrap',
                                             current === value
@@ -859,6 +885,26 @@ export default function ConversationsIndex({
                             <button
                                 type="button"
                                 onClick={() => go({ tag: undefined, page: undefined })}
+                                className="text-xs text-muted-foreground hover:text-foreground"
+                            >
+                                Clear
+                            </button>
+                        </div>
+                    )}
+
+                    {/* Active folder indicator (compact) */}
+                    {activeFolder && (
+                        <div className="flex items-center gap-2 px-3 py-1.5 border-b border-border shrink-0">
+                            <span className="text-xs text-muted-foreground">Folder:</span>
+                            <span
+                                className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium text-white"
+                                style={{ backgroundColor: activeFolder.color }}
+                            >
+                                {activeFolder.name}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => go({ folder: undefined, page: undefined })}
                                 className="text-xs text-muted-foreground hover:text-foreground"
                             >
                                 Clear
@@ -1090,10 +1136,13 @@ export default function ConversationsIndex({
                             </div>
                         </div>
                     ) : selected.channel_type === 'chat' ? (
-                        <ChatDetail conversation={selected} />
+                        <ChatDetail key={selected.id} conversation={selected} />
                     ) : (
+                        // Keyed per conversation so a half-written reply never carries over to another customer.
                         <EmailDetail
+                            key={selected.id}
                             conversation={selected}
+                            mailboxes={mailboxes}
                             agents={agents}
                             tags={tags}
                             folders={folders}
@@ -1282,6 +1331,7 @@ function ConversationRow({
 
 function EmailDetail({
     conversation,
+    mailboxes,
     agents,
     tags,
     folders,
@@ -1289,6 +1339,7 @@ function EmailDetail({
     survey,
 }: {
     conversation: FullConversation;
+    mailboxes: Mailbox[];
     agents: { id: number; name: string }[];
     tags: Tag[];
     folders: Folder[];
@@ -1298,9 +1349,11 @@ function EmailDetail({
         responded_at: string;
     } | null;
 }) {
+    const { aiConfigured } = usePage<{ aiConfigured: boolean }>().props;
     const [replyType, setReplyType] = useState<'message' | 'note'>('message');
     const [replyExpanded, setReplyExpanded] = useState(false);
     const [body, setBody] = useState('');
+    const [attachments, setAttachments] = useState<File[]>([]);
     const [sending, setSending] = useState(false);
     const [sendLaterAt, setSendLaterAt] = useState<string>('');
     const [sendLaterOpen, setSendLaterOpen] = useState(false);
@@ -1308,6 +1361,11 @@ function EmailDetail({
         if (typeof window === 'undefined') return true;
         return window.localStorage.getItem('conversation.inspector.open') !== '0';
     });
+    const editorRef = useRef<Editor | null>(null);
+    const threadListRef = useRef<HTMLDivElement>(null);
+    const viewers = useConversationViewers(conversation.id);
+    const latestSuggestion = conversation.aiSuggestions?.[0];
+    const ai = useAiSuggestion(conversation.id, latestSuggestion ? { id: latestSuggestion.id, content: latestSuggestion.content } : null);
     const {
         results: cannedResults,
         activeIndex: cannedIndex,
@@ -1322,30 +1380,63 @@ function EmailDetail({
         window.localStorage.setItem('conversation.inspector.open', inspectorOpen ? '1' : '0');
     }, [inspectorOpen]);
 
+    // Leave the conversation channel (used by the AI suggestion stream) when switching away.
+    useEffect(() => () => window.Echo?.leave(`conversation.${conversation.id}`), [conversation.id]);
+
+    const threads = (conversation.threads ?? []).filter((t) => t.type !== 'ai_suggestion');
+
+    // Open on the latest message, and follow new ones as they arrive.
+    useEffect(() => {
+        const el = threadListRef.current;
+        if (el) el.scrollTop = el.scrollHeight;
+    }, [threads.length]);
+
+    function openEditor(type: 'message' | 'note') {
+        setReplyType(type);
+        setReplyExpanded(true);
+        setTimeout(() => editorRef.current?.commands.focus('end'), 50);
+    }
+
+    useConversationShortcuts({
+        conversationId: conversation.id,
+        status: conversation.status,
+        onFocusReply: () => openEditor('message'),
+        onFocusNote: () => openEditor('note'),
+        onClose: () => updateStatus('closed'),
+    });
+
     function sendReply(e: React.FormEvent, overrideSendAt?: string) {
         e.preventDefault();
         if (!body.trim()) return;
         setSending(true);
-        const payload: Record<string, string> = { body, type: replyType };
+        const payload: Record<string, string | File[]> = { body, type: replyType };
         const at = overrideSendAt ?? (sendLaterAt || undefined);
         if (at) payload.send_at = at;
+        if (replyType === 'message' && attachments.length) payload.attachments = attachments;
         router.post(`/conversations/${conversation.id}/threads`, payload, {
             preserveState: true,
             preserveScroll: true,
             only: ['selected'],
             onSuccess: () => {
                 setBody('');
+                setAttachments([]);
                 setSending(false);
                 setReplyExpanded(false);
                 setSendLaterAt('');
                 setSendLaterOpen(false);
             },
-            onError: () => setSending(false),
+            onError: (errors) => {
+                setSending(false);
+                toast.error(Object.values(errors)[0] ?? 'Could not send the reply.');
+            },
         });
     }
 
-    function cancelSchedule(threadId: number) {
-        window.axios.delete(`/conversations/${conversation.id}/threads/${threadId}/schedule`).then(() => {
+    // A cancelled scheduled reply is removed and its text goes back into the editor.
+    function cancelSchedule(thread: FullThread) {
+        window.axios.delete(`/conversations/${conversation.id}/threads/${thread.id}/schedule`).then(() => {
+            setBody(thread.body);
+            openEditor('message');
             router.reload({ only: ['selected'] });
         });
     }
@@ -1354,7 +1445,7 @@ function EmailDetail({
         router.patch(
             `/conversations/${conversation.id}/status`,
             { status },
-            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'counts'] },
+            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'counts', 'tabCounts'] },
         );
     }
 
@@ -1362,7 +1453,25 @@ function EmailDetail({
         router.patch(
             `/conversations/${conversation.id}/priority`,
             { priority },
-            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'counts'] },
+            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'counts', 'tabCounts'] },
+        );
+    }
+
+    function snoozeFor(minutes: number) {
+        const until = new Date(Date.now() + minutes * 60 * 1000).toISOString();
+        router.patch(
+            `/conversations/${conversation.id}/snooze`,
+            { until },
+            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'counts', 'tabCounts'] },
+        );
+    }
+
+    function changeMailbox(mailboxId: number) {
+        if (mailboxId === conversation.mailbox_id) return;
+        router.patch(
+            `/conversations/${conversation.id}/mailbox`,
+            { mailbox_id: mailboxId },
+            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'counts', 'tabCounts'] },
         );
     }
 
@@ -1370,18 +1479,19 @@ function EmailDetail({
         router.patch(
             `/conversations/${conversation.id}/assign`,
             { user_id: userId || null },
-            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'counts', 'isFollowing', 'survey'] },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                only: ['selected', 'conversations', 'counts', 'tabCounts', 'isFollowing', 'survey'],
+            },
         );
     }
 
-    function addTag(tagId: number) {
-        const current = conversation.tags?.map((tag) => tag.id) ?? [];
-        if (current.includes(tagId)) return;
-
+    function syncTags(tagIds: number[]) {
         router.post(
             `/conversations/${conversation.id}/tags`,
-            { tag_ids: [...current, tagId] },
-            { preserveState: true, preserveScroll: true, only: ['selected', 'isFollowing', 'survey'] },
+            { tag_ids: tagIds },
+            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'isFollowing', 'survey'] },
         );
     }
 
@@ -1393,16 +1503,11 @@ function EmailDetail({
         );
     }
 
+    // The star endpoint returns JSON, so it is called directly rather than as an Inertia visit.
     function toggleStar() {
-        router.post(
-            `/conversations/${conversation.id}/star`,
-            {},
-            {
-                preserveState: true,
-                preserveScroll: true,
-                only: ['selected'],
-            },
-        );
+        window.axios
+            .post(`/conversations/${conversation.id}/star`)
+            .then(() => router.reload({ only: ['selected', 'conversations', 'counts'] }));
     }
 
     function toggleFollow() {
@@ -1422,8 +1527,9 @@ function EmailDetail({
         );
     }
 
-    const threads = (conversation.threads ?? []).filter((t) => t.type !== 'ai_suggestion');
     const conversationLink = buildConversationLink(conversation.id);
+    const tagIds = (conversation.tags ?? []).map((tag) => tag.id);
+    const folderIds = (conversation.folders ?? []).map((folder) => folder.id);
 
     return (
         <div className="flex flex-1 min-h-0 overflow-hidden">
@@ -1440,6 +1546,13 @@ function EmailDetail({
                         </div>
                         <div className="flex items-center gap-2 mt-1">
                             <span className="text-xs text-muted-foreground">{conversation.mailbox?.name}</span>
+                            {/* Collision detection */}
+                            {viewers.length > 0 && (
+                                <span className="flex items-center gap-1 text-[11px] text-warning bg-warning/10 px-1.5 py-0.5 rounded-md">
+                                    <EyeIcon className="h-2.5 w-2.5" />
+                                    {viewers.map((v) => v.name).join(', ')} viewing
+                                </span>
+                            )}
                         </div>
                     </div>
 
@@ -1464,6 +1577,26 @@ function EmailDetail({
                                 <ClockIcon className="h-3.5 w-3.5 mr-1" /> Pending
                             </Button>
                         )}
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground hover:text-foreground">
+                                    Snooze <ChevronDownIcon className="h-3 w-3 ml-0.5 opacity-60" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-40">
+                                {[
+                                    { label: '1 hour', mins: 60 },
+                                    { label: '3 hours', mins: 180 },
+                                    { label: 'Tomorrow', mins: 60 * 24 },
+                                    { label: '3 days', mins: 60 * 24 * 3 },
+                                    { label: '1 week', mins: 60 * 24 * 7 },
+                                ].map(({ label, mins }) => (
+                                    <DropdownMenuItem key={label} onClick={() => snoozeFor(mins)} className="text-xs">
+                                        {label}
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                         <button
                             type="button"
                             onClick={() => setInspectorOpen((v) => !v)}
@@ -1485,7 +1618,7 @@ function EmailDetail({
                 </div>
 
                 {/* Thread list */}
-                <div className="flex-1 overflow-y-auto bg-muted/20">
+                <div ref={threadListRef} className="flex-1 overflow-y-auto bg-muted/20">
                     <div className="w-full px-5 py-6 space-y-5">
                         {threads.map((thread) => (
                             <EmailThreadItem key={thread.id} thread={thread} onCancelSchedule={cancelSchedule} />
@@ -1535,9 +1668,12 @@ function EmailDetail({
                                 <button
                                     type="button"
                                     onClick={() => {
+                                        if (body.trim() && body !== '<p></p>' && !confirm('Discard this draft?')) return;
                                         setReplyExpanded(false);
                                         setBody('');
+                                        setAttachments([]);
                                     }}
+                                    title="Discard draft"
                                     className="ml-auto text-muted-foreground hover:text-foreground transition-colors p-1 rounded"
                                 >
                                     <XIcon className="h-3.5 w-3.5" />
@@ -1555,14 +1691,18 @@ function EmailDetail({
                                         placeholder={
                                             replyType === 'message'
                                                 ? 'Write your reply… (type / for canned responses)'
-                                                : 'Write an internal note…'
+                                                : 'Write an internal note… (type @ to mention an agent)'
                                         }
                                         minHeight="140px"
                                         className={cn(
                                             'border-0 border-t border-border rounded-none shadow-none',
                                             replyType === 'note' ? 'bg-warning/5 border-warning/30' : '',
                                         )}
+                                        mailboxId={conversation.mailbox_id ?? undefined}
+                                        agents={agents}
+                                        enableMentions={replyType === 'note'}
                                         onEditorReady={(editor) => {
+                                            editorRef.current = editor;
                                             onEditorReady(editor);
                                             editor.on('update', () => onEditorUpdate(editor));
                                         }}
@@ -1570,6 +1710,21 @@ function EmailDetail({
                                     />
                                 </div>
                                 <div className="flex items-center justify-end gap-2 px-3 py-2.5 border-t border-border bg-muted/20">
+                                    <div className="mr-auto flex items-center gap-1 min-w-0">
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            className="text-info hover:bg-info/10 h-8 text-xs shrink-0"
+                                            onClick={ai.request}
+                                            disabled={ai.isRequesting || !aiConfigured}
+                                            title={!aiConfigured ? 'AI not configured — add an API key in Settings' : undefined}
+                                        >
+                                            <BrainIcon className={cn('h-3.5 w-3.5 mr-1', ai.isRequesting && 'animate-pulse')} />
+                                            {ai.isRequesting ? 'Generating…' : 'AI Suggest'}
+                                        </Button>
+                                        {replyType === 'message' && <AttachmentPicker files={attachments} onChange={setAttachments} />}
+                                    </div>
                                     {/* Send Later — only for message replies, not notes */}
                                     {replyType === 'message' && (
                                         <div className="relative">
@@ -1633,7 +1788,7 @@ function EmailDetail({
                         ) : (
                             <button
                                 type="button"
-                                onClick={() => setReplyExpanded(true)}
+                                onClick={() => openEditor(replyType)}
                                 className="w-full text-left px-4 py-3 text-sm text-muted-foreground/60 hover:text-muted-foreground transition-colors border-t border-border"
                             >
                                 {replyType === 'message' ? 'Write your reply…' : 'Write an internal note…'}
@@ -1651,26 +1806,42 @@ function EmailDetail({
                 )}
             >
                 {inspectorOpen && (
-                    <ConversationInspector
-                        className="w-[17rem]"
-                        conversation={conversation}
-                        agents={agents}
-                        tags={tags}
-                        folders={folders}
-                        selectedFolderIds={(conversation.folders ?? []).map((folder) => folder.id)}
-                        isFollowing={isFollowing}
-                        survey={survey}
-                        onStatusChange={updateStatus}
-                        onPriorityChange={updatePriority}
-                        onAssignChange={assignTo}
-                        onAddTag={addTag}
-                        onAddFolder={(folderId) => syncFolders([...(conversation.folders ?? []).map((folder) => folder.id), folderId])}
-                        onRemoveFolder={(folderId) =>
-                            syncFolders((conversation.folders ?? []).map((folder) => folder.id).filter((id) => id !== folderId))
-                        }
-                        onToggleFollow={toggleFollow}
-                        onToggleStar={toggleStar}
-                    />
+                    <div className="w-[17rem] flex flex-col overflow-y-auto">
+                        <AiSuggestionPanel
+                            ai={ai}
+                            aiConfigured={aiConfigured}
+                            summary={conversation.ai_summary}
+                            onAccept={(content) => {
+                                setBody(content);
+                                openEditor('message');
+                            }}
+                        />
+                        <ConversationInspector
+                            className="shrink-0 overflow-visible"
+                            conversation={conversation}
+                            agents={agents}
+                            tags={tags}
+                            folders={folders}
+                            mailboxes={mailboxes}
+                            selectedFolderIds={folderIds}
+                            isFollowing={isFollowing}
+                            survey={survey}
+                            onStatusChange={updateStatus}
+                            onPriorityChange={updatePriority}
+                            onAssignChange={assignTo}
+                            onMailboxChange={changeMailbox}
+                            onAddTag={(tagId) => !tagIds.includes(tagId) && syncTags([...tagIds, tagId])}
+                            onRemoveTag={(tagId) => syncTags(tagIds.filter((id) => id !== tagId))}
+                            onAddFolder={(folderId) => syncFolders([...folderIds, folderId])}
+                            onRemoveFolder={(folderId) => syncFolders(folderIds.filter((id) => id !== folderId))}
+                            onToggleFollow={toggleFollow}
+                            onToggleStar={toggleStar}
+                        />
+                        <SlotRenderer
+                            name="conversation.sidebar.bottom"
+                            props={{ conversation, survey, conversationStatus: conversation.status }}
+                        />
+                    </div>
                 )}
             </div>
         </div>
@@ -1679,12 +1850,23 @@ function EmailDetail({
 
 // ── Email thread item ─────────────────────────────────────────────────────────
 
-function EmailThreadItem({ thread, onCancelSchedule }: { thread: FullThread; onCancelSchedule?: (id: number) => void }) {
+function EmailThreadItem({ thread, onCancelSchedule }: { thread: FullThread; onCancelSchedule?: (thread: FullThread) => void }) {
     const isFromCustomer = !!thread.customer_id;
     const isNote = thread.type === 'note';
     const isActivity = thread.type === 'activity';
     const isScheduled = !!thread.send_at && new Date(thread.send_at) > new Date();
     const author = isFromCustomer ? thread.customer : thread.user;
+
+    // Written by SendReplyJob::failed() — the customer never got that reply, so it must stand out.
+    if (isActivity && thread.meta?.failed_thread_id) {
+        return (
+            <div
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-xs font-medium text-destructive"
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(thread.body) }}
+            />
+        );
+    }
 
     if (isActivity) {
         return (
@@ -1763,7 +1945,7 @@ function EmailThreadItem({ thread, onCancelSchedule }: { thread: FullThread; onC
                     {onCancelSchedule && (
                         <button
                             type="button"
-                            onClick={() => onCancelSchedule(thread.id)}
+                            onClick={() => onCancelSchedule(thread)}
                             className="text-xs text-amber-600 hover:text-amber-800 dark:text-amber-500 dark:hover:text-amber-300 underline shrink-0 transition-colors"
                         >
                             Cancel
@@ -1806,28 +1988,8 @@ function ChatDetail({ conversation }: { conversation: FullConversation }) {
     const bottomRef = useRef<HTMLDivElement>(null);
     const conversationLink = buildConversationLink(conversation.id);
 
-    const [localThreads, setLocalThreads] = useState<FullThread[]>(
-        (conversation.threads ?? []).filter((t) => t.type === 'message' || t.type === 'note'),
-    );
-
-    // Sync local threads when Inertia reloads the selected conversation
-    useEffect(() => {
-        setLocalThreads((conversation.threads ?? []).filter((t) => t.type === 'message' || t.type === 'note'));
-    }, [conversation.threads]);
-
-    // Real-time: subscribe to livechat channel for new customer messages
-    useEffect(() => {
-        const ch = window.Echo?.channel(`livechat.${conversation.id}`);
-        ch?.listen('.thread.created', (e: { thread: FullThread }) => {
-            setLocalThreads((prev) => {
-                if (prev.find((t) => t.id === e.thread.id)) return prev;
-                return [...prev, e.thread];
-            });
-        });
-        return () => window.Echo?.leave(`livechat.${conversation.id}`);
-    }, [conversation.id]);
-
-    const threads = localThreads;
+    // New visitor messages arrive through the page's workspace listener, which reloads `selected`.
+    const threads = (conversation.threads ?? []).filter((t) => t.type === 'message' || t.type === 'note');
 
     // Auto-scroll to bottom whenever threads change
     useEffect(() => {
@@ -1864,7 +2026,7 @@ function ChatDetail({ conversation }: { conversation: FullConversation }) {
         router.patch(
             `/conversations/${conversation.id}/status`,
             { status },
-            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'counts'] },
+            { preserveState: true, preserveScroll: true, only: ['selected', 'conversations', 'counts', 'tabCounts'] },
         );
     }
 

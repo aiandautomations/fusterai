@@ -299,3 +299,32 @@ test('creating an outbound conversation also creates a thread', function () {
     expect($conversation)->not->toBeNull();
     expect($conversation->threads()->where('type', 'message')->count())->toBe(1);
 });
+
+test('an outbound conversation can be started with a new email address', function () {
+    Queue::fake();
+    Event::fake();
+
+    $this->actingAs($this->user)
+        ->post('/conversations', [
+            'mailbox_id' => $this->mailbox->id,
+            'customer_email' => 'New.Person@Example.org',
+            'subject' => 'Your quote',
+            'body' => '<p>Here it is.</p>',
+        ])
+        ->assertRedirect();
+
+    $customer = Customer::where('workspace_id', $this->workspace->id)->where('email', 'new.person@example.org')->first();
+
+    expect($customer)->not->toBeNull();
+    expect(Conversation::where('subject', 'Your quote')->value('customer_id'))->toBe($customer->id);
+});
+
+test('starting a conversation needs either a customer or an email', function () {
+    $this->actingAs($this->user)
+        ->post('/conversations', [
+            'mailbox_id' => $this->mailbox->id,
+            'subject' => 'No recipient',
+            'body' => '<p>Hi</p>',
+        ])
+        ->assertSessionHasErrors(['customer_id', 'customer_email']);
+});

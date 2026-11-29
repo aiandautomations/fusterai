@@ -140,9 +140,11 @@ return [
         'host' => env('MEILISEARCH_HOST', 'http://localhost:7700'),
         'key' => env('MEILISEARCH_KEY'),
         'index-settings' => [
-            // 'users' => [
-            //     'filterableAttributes'=> ['id', 'name', 'email'],
-            // ],
+            // Apply with: php artisan scout:sync-index-settings
+            'conversations' => [
+                'filterableAttributes' => ['workspace_id', 'mailbox_id'],
+                'searchableAttributes' => ['id', 'subject', 'customer', 'customer_email'],
+            ],
         ],
     ],
 

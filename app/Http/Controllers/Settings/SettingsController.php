@@ -202,6 +202,8 @@ class SettingsController extends Controller
 
     public function appearance(Request $request): Response
     {
+        $this->authorize('manage-settings');
+
         $workspace = Workspace::findOrFail($request->user()->workspace_id);
         $appearance = $workspace->settings['appearance'] ?? [];
 
@@ -218,6 +220,8 @@ class SettingsController extends Controller
 
     public function updateAppearance(UpdateAppearanceRequest $request): RedirectResponse
     {
+        $this->authorize('manage-settings');
+
         $workspace = Workspace::findOrFail($request->user()->workspace_id);
         $this->settings->update($workspace, 'appearance', $request->validated());
 

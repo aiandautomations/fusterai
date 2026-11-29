@@ -17,8 +17,11 @@ class SearchController extends Controller
             return response()->json(['results' => []]);
         }
 
+        $mailboxIds = $request->user()->restrictedMailboxIds();
+
         $results = Conversation::search($query)
             ->where('workspace_id', $request->user()->workspace_id)
+            ->when($mailboxIds !== null, fn ($search) => $search->whereIn('mailbox_id', $mailboxIds))
             ->take(10)
             ->get()
             ->load(['customer', 'mailbox']);

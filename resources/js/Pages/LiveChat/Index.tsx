@@ -22,10 +22,11 @@ function relativeTime(dateStr?: string): string {
     return `${Math.floor(diff / 86400)}d ago`;
 }
 
-export default function LiveChatIndex({ conversations: initialConversations }: Props) {
+export default function LiveChatIndex({ conversations }: Props) {
+    // Read straight from props so the workspace listener's reload shows newly started chats.
     const { auth } = usePage<PageProps>().props;
-    const [conversations] = useState<Conversation[]>(initialConversations);
-    const [selectedId, setSelectedId] = useState<number | null>(initialConversations[0]?.id ?? null);
+    const { version } = usePage();
+    const [selectedId, setSelectedId] = useState<number | null>(conversations[0]?.id ?? null);
     const [threads, setThreads] = useState<Thread[]>([]);
     const [loadingThreads, setLoadingThreads] = useState(false);
     const [visitorTyping, setVisitorTyping] = useState(false);
@@ -47,7 +48,10 @@ export default function LiveChatIndex({ conversations: initialConversations }: P
         setLoadingThreads(true);
 
         window.axios
-            .get(`/conversations/${selectedId}`, { headers: { 'X-Inertia': 'true', Accept: 'application/json' } })
+            // The version header is required: without it Inertia answers 409 outside local env.
+            .get(`/conversations/${selectedId}`, {
+                headers: { 'X-Inertia': 'true', 'X-Inertia-Version': version ?? '', Accept: 'application/json' },
+            })
             .then((res) => {
                 const conv: Conversation =
                     (res.data as { props?: { conversation?: Conversation }; conversation?: Conversation }).props?.conversation ??
@@ -57,7 +61,7 @@ export default function LiveChatIndex({ conversations: initialConversations }: P
             })
             .catch(() => setThreads([]))
             .finally(() => setLoadingThreads(false));
-    }, [selectedId]);
+    }, [selectedId, version]);
 
     // Scroll to bottom on new threads
     useEffect(() => {

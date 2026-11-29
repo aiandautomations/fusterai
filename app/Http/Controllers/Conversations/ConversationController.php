@@ -41,18 +41,9 @@ class ConversationController extends Controller
         $user = $request->user();
 
         $query = Conversation::query()
-            ->where('workspace_id', $user->workspace_id)
+            ->accessibleBy($user)
             ->with(['customer', 'mailbox', 'assignedUser', 'tags'])
             ->orderByDesc('last_reply_at');
-
-        // Non-admin agents with explicit mailbox assignments can only see those mailboxes.
-        // Agents with no assignments see everything (backward-compatible default).
-        if (! $user->isAdmin()) {
-            $allowedMailboxIds = $user->mailboxes()->pluck('mailboxes.id');
-            if ($allowedMailboxIds->isNotEmpty()) {
-                $query->whereIn('mailbox_id', $allowedMailboxIds);
-            }
-        }
 
         // Resolve custom view and merge its filters (URL params take precedence)
         $activeView = null;
@@ -79,20 +70,12 @@ class ConversationController extends Controller
             }
         }
 
-        $status = $request->get('status', 'open');
-        if ($status === 'snoozed') {
-            $query->snoozed();
-        } else {
-            // Include conversations whose snooze has already expired (not yet cleared by the scheduler)
-            $query->where('status', $status)
-                ->where(fn ($q) => $q->whereNull('snoozed_until')->orWhere('snoozed_until', '<=', now()));
-        }
-
         if ($mailboxId = $request->get('mailbox')) {
             $query->where('mailbox_id', $mailboxId);
         }
 
-        $assigned = $request->get('assigned');
+        // Agents land on their own queue unless they explicitly pick another (e.g. assigned=all).
+        $assigned = $request->get('assigned', $user->isAgent() ? 'me' : null);
         if ($assigned === 'me') {
             $query->where('assigned_user_id', $user->id);
         } elseif ($assigned === 'none') {
@@ -123,6 +106,18 @@ class ConversationController extends Controller
 
         if ($dateTo = $request->get('date_to')) {
             $query->whereDate('created_at', '<=', $dateTo);
+        }
+
+        // Tab counts follow every filter except status, so they match what each tab will list.
+        $tabCounts = $this->service->statusCounts(clone $query);
+
+        $status = $request->get('status', 'open');
+        if ($status === 'snoozed') {
+            $query->snoozed();
+        } else {
+            // Include conversations whose snooze has already expired (not yet cleared by the scheduler)
+            $query->where('status', $status)
+                ->where(fn ($q) => $q->whereNull('snoozed_until')->orWhere('snoozed_until', '<=', now()));
         }
 
         $conversations = $query->paginate(30)->withQueryString();
@@ -163,10 +158,14 @@ class ConversationController extends Controller
                     'folders',
                     'followers:id,name,avatar',
                     'threads' => fn ($q) => $q->with(['user', 'customer', 'attachments'])->orderBy('created_at'),
+                    'aiSuggestions' => fn ($q) => $q->where('type', 'reply')->latest()->limit(1),
                 ])
                 ->first();
 
             if ($selected) {
+                $this->authorize('view', $selected);
+
+                ConversationRead::markRead($user->id, $selected->id);
                 $isFollowing = $selected->followers->contains('id', $user->id);
                 $extra = Hooks::applyFilters('conversation.show.extra', [], $selected);
             }
@@ -178,10 +177,11 @@ class ConversationController extends Controller
             'tags' => $tags,
             'folders' => $folders,
             'counts' => $counts,
+            'tabCounts' => $tabCounts,
             'agents' => $agents,
             'selected' => $selected,
             'isFollowing' => $isFollowing,
-            'filters' => $request->only(['status', 'mailbox', 'assigned', 'tag', 'priority', 'conversation', 'date_from', 'date_to', 'view', 'starred']),
+            'filters' => $request->only(['status', 'mailbox', 'assigned', 'tag', 'priority', 'conversation', 'date_from', 'date_to', 'view', 'starred', 'folder']),
             'activeView' => $activeView ? [
                 'id' => $activeView->id,
                 'name' => $activeView->name,

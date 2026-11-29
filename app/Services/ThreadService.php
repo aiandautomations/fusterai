@@ -17,6 +17,7 @@ use App\Notifications\NewCustomerReplyNotification;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 
 class ThreadService
 {
@@ -78,6 +79,20 @@ class ThreadService
         }
 
         return $thread;
+    }
+
+    /**
+     * A cancelled scheduled reply was never sent, so it is removed rather than left
+     * in the thread looking like a delivered reply. The queued SendReplyJob bails
+     * when it finds the thread gone.
+     */
+    public function cancelScheduled(Thread $thread): void
+    {
+        // Attachment rows cascade with the thread; their stored files do not.
+        Storage::disk(config('filesystems.default'))->delete($thread->attachments()->pluck('path')->all());
+        $thread->delete();
+
+        broadcast(new ConversationUpdated($thread->conversation->fresh()));
     }
 
     private function notifyOnReply(Conversation $conversation, Thread $thread, User $actor): void

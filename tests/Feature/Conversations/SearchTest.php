@@ -80,3 +80,36 @@ test('search result includes expected fields', function () {
 
     expect($result)->toHaveKeys(['id', 'subject', 'status', 'customer', 'mailbox', 'url']);
 });
+
+test('search works with the database driver', function () {
+    config(['scout.driver' => 'database']);
+
+    Conversation::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'mailbox_id' => $this->mailbox->id,
+        'customer_id' => $this->customer->id,
+        'subject' => 'Webhook not delivering',
+    ]);
+
+    $this->actingAs($this->user)
+        ->getJson('/search?q=webhook')
+        ->assertOk()
+        ->assertJsonPath('results.0.subject', 'Webhook not delivering');
+});
+
+test('search leaves out mailboxes the agent is not assigned to', function () {
+    $sales = Mailbox::factory()->create(['workspace_id' => $this->workspace->id]);
+    $this->user->mailboxes()->attach($this->mailbox->id);
+
+    Conversation::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'mailbox_id' => $sales->id,
+        'customer_id' => $this->customer->id,
+        'subject' => 'Enterprise pricing question',
+    ]);
+
+    $this->actingAs($this->user)
+        ->getJson('/search?q=pricing')
+        ->assertOk()
+        ->assertJson(['results' => []]);
+});

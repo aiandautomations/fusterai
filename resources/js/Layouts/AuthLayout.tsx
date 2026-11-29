@@ -1,6 +1,9 @@
 import React from 'react';
 import { usePage } from '@inertiajs/react';
 import type { PageProps } from '@/types';
+// Instrument Serif for display headings — self-hosted so the strict CSP allows it
+import '@fontsource/instrument-serif/400.css';
+import '@fontsource/instrument-serif/400-italic.css';
 
 interface AuthLayoutProps {
     children: React.ReactNode;
@@ -20,9 +23,6 @@ export default function AuthLayout({ children, title, subtitle }: AuthLayoutProp
 
     return (
         <>
-            {/* Instrument Serif for display headings — editorial, characterful */}
-            <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-serif:400,400i" />
-
             <style>{`
                 @keyframes auth-orb-1 {
                     0%, 100% { transform: translate(0, 0) scale(1); }

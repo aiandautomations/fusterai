@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Domains\AI\Models\KnowledgeBase;
+use App\Domains\Automation\Models\AutomationRule;
 use App\Domains\Conversation\Models\CustomView;
 use App\Domains\Conversation\Models\Tag;
 use App\Domains\Mailbox\Models\Mailbox;
@@ -57,6 +59,13 @@ class HandleInertiaRequests extends Middleware
                     'preferences' => $agentUser->preferences,
                     'status' => $agentUser->status ?? 'offline',
                 ] : null,
+                // Drives which admin links the nav shows, so agents are not sent to 403 pages.
+                'can' => $agentUser ? [
+                    'manageSettings' => $agentUser->can('manage-settings'),
+                    'accessReports' => $agentUser->can('access-reports'),
+                    'manageKnowledgeBase' => $agentUser->can('viewAny', KnowledgeBase::class),
+                    'manageAutomation' => $agentUser->can('viewAny', AutomationRule::class),
+                ] : [],
             ],
             'agentStatuses' => fn () => $agentUser
                 ? Cache::remember(

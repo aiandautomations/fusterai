@@ -82,7 +82,7 @@ test('agent can mark a conversation as unread', function () {
 
 test('conversation appears as unread when never opened', function () {
     $this->actingAs($this->user)
-        ->get('/conversations')
+        ->get('/conversations?assigned=all')
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('conversations.data.0.is_unread', true)
@@ -97,7 +97,7 @@ test('conversation appears as read after opening it', function () {
     ]);
 
     $this->actingAs($this->user)
-        ->get('/conversations')
+        ->get('/conversations?assigned=all')
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('conversations.data.0.is_unread', false)
@@ -112,7 +112,7 @@ test('conversation becomes unread again after new reply', function () {
     ]);
 
     $this->actingAs($this->user)
-        ->get('/conversations')
+        ->get('/conversations?assigned=all')
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('conversations.data.0.is_unread', true)

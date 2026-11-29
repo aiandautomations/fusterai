@@ -26,6 +26,9 @@ class SendReplyJob implements ShouldQueue
 
     public int $tries = 10;
 
+    /** A cancelled scheduled reply deletes its thread; drop the job quietly instead of failing it. */
+    public bool $deleteWhenMissingModels = true;
+
     public int $timeout = 120;
 
     /** Exponential backoff: 1m, 5m, 15m, 1h, then hourly up to the retryUntil ceiling. */

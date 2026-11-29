@@ -141,7 +141,7 @@ test('date_from excludes older conversations', function () {
 
     // With date_from=yesterday only today's 2 conversations should appear
     $this->actingAs($this->user)
-        ->get('/conversations?date_from='.now()->subDay()->toDateString())
+        ->get('/conversations?assigned=all&date_from='.now()->subDay()->toDateString())
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('conversations.total', 2));
 });
@@ -164,7 +164,7 @@ test('date_from and date_to combined filter to a window', function () {
 
     // Only the subDays(5) conversation falls in [subDays(7), subDays(3)]
     $this->actingAs($this->user)->get(
-        '/conversations?date_from='.now()->subDays(7)->toDateString().
+        '/conversations?assigned=all&date_from='.now()->subDays(7)->toDateString().
         '&date_to='.now()->subDays(3)->toDateString()
     )
         ->assertOk()

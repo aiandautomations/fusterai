@@ -13,17 +13,17 @@ Broadcast::channel('workspace.{workspaceId}', function ($user, $workspaceId) {
     return (int) $user->workspace_id === (int) $workspaceId;
 });
 
-// Per-conversation channel (agents viewing that conversation)
+// Per-conversation channel (agents who may view that conversation, incl. mailbox access)
 Broadcast::channel('conversation.{conversationId}', function ($user, $conversationId) {
     $conversation = Conversation::find($conversationId);
 
-    return $conversation && $conversation->workspace_id === $user->workspace_id;
+    return $conversation && $user->can('view', $conversation);
 });
 
 // Presence channel — collision detection (who is viewing this conversation)
 Broadcast::channel('conversation.{conversationId}.presence', function ($user, $conversationId) {
     $conversation = Conversation::find($conversationId);
-    if (! $conversation || $conversation->workspace_id !== $user->workspace_id) {
+    if (! $conversation || $user->cannot('view', $conversation)) {
         return false;
     }
 

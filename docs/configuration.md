@@ -89,13 +89,14 @@ When `ANTHROPIC_API_KEY` is not set, all AI features are gracefully disabled. Th
 
 | Variable | Default | Required | Description |
 |---|---|---|---|
-| `SCOUT_DRIVER` | `meilisearch` | No | `meilisearch` for full-text search, `database` for basic search |
+| `SCOUT_DRIVER` | `meilisearch` | No | `meilisearch` for full-text search (subject, customer name and email), `database` for basic search (conversation number and subject) |
 | `MEILISEARCH_HOST` | `http://localhost:7700` | No | MeiliSearch server URL (`http://meilisearch:7700` in Docker) |
 | `MEILISEARCH_KEY` | _(placeholder)_ | No | MeiliSearch master key — required if analytics or multi-tenancy is used |
 
 After changing `SCOUT_DRIVER` or setting up MeiliSearch for the first time:
 
 ```bash
+php artisan scout:sync-index-settings
 php artisan scout:import "App\Domains\Conversation\Models\Conversation"
 ```
 

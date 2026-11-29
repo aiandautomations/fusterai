@@ -111,6 +111,9 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
     const fullPath = path + window.location.search;
     const searchParams = new URLSearchParams(window.location.search);
     const activeMailbox = searchParams.get('mailbox') ?? 'all';
+    // Only show admin links the user can actually open (agents would get a 403).
+    const can = auth.can ?? {};
+    const activeModules = ((usePage<PageProps>().props as { activeModules?: string[] }).activeModules ?? []) as string[];
 
     React.useEffect(() => {
         applyAppearance(appearance);
@@ -185,7 +188,7 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
     }
 
     const inboxFilters = [
-        { label: 'All Open', href: '/conversations?status=open', count: counts?.open },
+        { label: 'All Open', href: '/conversations?assigned=all&status=open', count: counts?.open },
         { label: 'Mine', href: '/conversations?assigned=me&status=open', count: counts?.mine },
         { label: 'Unassigned', href: '/conversations?assigned=none&status=open' },
         { label: 'Starred', href: '/conversations?starred=1', count: counts?.starred },
@@ -670,107 +673,119 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
                                 </Link>
 
                                 {/* Analytics */}
-                                <Link
-                                    href="/reports"
-                                    className={cn(
-                                        'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap transition-all',
-                                        analyticsNavActive
-                                            ? 'text-primary font-semibold'
-                                            : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
-                                    )}
-                                >
-                                    <BarChartIcon className="h-3.5 w-3.5" />
-                                    <span>Analytics</span>
-                                </Link>
+                                {can.accessReports && (
+                                    <Link
+                                        href="/reports"
+                                        className={cn(
+                                            'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap transition-all',
+                                            analyticsNavActive
+                                                ? 'text-primary font-semibold'
+                                                : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
+                                        )}
+                                    >
+                                        <BarChartIcon className="h-3.5 w-3.5" />
+                                        <span>Analytics</span>
+                                    </Link>
+                                )}
 
                                 {/* AI ▾ */}
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <button
-                                            className={cn(
-                                                'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap transition-all',
-                                                aiNavActive
-                                                    ? 'text-primary font-semibold'
-                                                    : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
-                                            )}
-                                        >
-                                            <BrainIcon className="h-3.5 w-3.5" />
-                                            <span>AI</span>
-                                            <ChevronDownIcon className="h-3 w-3 opacity-50" />
-                                        </button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="start" className="w-52 border-0 bg-popover/95 shadow-xl backdrop-blur">
-                                        <DropdownMenuGroup>
-                                            <DropdownMenuItem asChild>
-                                                <Link
-                                                    href="/settings/ai"
-                                                    className={cn('w-full', path.startsWith('/settings/ai') && 'text-primary')}
-                                                >
-                                                    <BrainIcon className="h-4 w-4" />
-                                                    <span>AI Config</span>
-                                                </Link>
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem asChild>
-                                                <Link
-                                                    href="/ai/knowledge-base"
-                                                    className={cn('w-full', path.startsWith('/ai/') && 'text-primary')}
-                                                >
-                                                    <BookOpenIcon className="h-4 w-4" />
-                                                    <span>Knowledge Base</span>
-                                                </Link>
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem asChild>
-                                                <Link
-                                                    href="/automation"
-                                                    className={cn('w-full', path.startsWith('/automation') && 'text-primary')}
-                                                >
-                                                    <BotIcon className="h-4 w-4" />
-                                                    <span>Automation</span>
-                                                </Link>
-                                            </DropdownMenuItem>
-                                        </DropdownMenuGroup>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
+                                {(can.manageSettings || can.manageKnowledgeBase || can.manageAutomation) && (
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <button
+                                                className={cn(
+                                                    'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap transition-all',
+                                                    aiNavActive
+                                                        ? 'text-primary font-semibold'
+                                                        : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
+                                                )}
+                                            >
+                                                <BrainIcon className="h-3.5 w-3.5" />
+                                                <span>AI</span>
+                                                <ChevronDownIcon className="h-3 w-3 opacity-50" />
+                                            </button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="start" className="w-52 border-0 bg-popover/95 shadow-xl backdrop-blur">
+                                            <DropdownMenuGroup>
+                                                {can.manageSettings && (
+                                                    <DropdownMenuItem asChild>
+                                                        <Link
+                                                            href="/settings/ai"
+                                                            className={cn('w-full', path.startsWith('/settings/ai') && 'text-primary')}
+                                                        >
+                                                            <BrainIcon className="h-4 w-4" />
+                                                            <span>AI Config</span>
+                                                        </Link>
+                                                    </DropdownMenuItem>
+                                                )}
+                                                {can.manageKnowledgeBase && (
+                                                    <DropdownMenuItem asChild>
+                                                        <Link
+                                                            href="/ai/knowledge-base"
+                                                            className={cn('w-full', path.startsWith('/ai/') && 'text-primary')}
+                                                        >
+                                                            <BookOpenIcon className="h-4 w-4" />
+                                                            <span>Knowledge Base</span>
+                                                        </Link>
+                                                    </DropdownMenuItem>
+                                                )}
+                                                {can.manageAutomation && (
+                                                    <DropdownMenuItem asChild>
+                                                        <Link
+                                                            href="/automation"
+                                                            className={cn('w-full', path.startsWith('/automation') && 'text-primary')}
+                                                        >
+                                                            <BotIcon className="h-4 w-4" />
+                                                            <span>Automation</span>
+                                                        </Link>
+                                                    </DropdownMenuItem>
+                                                )}
+                                            </DropdownMenuGroup>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                )}
 
                                 {/* Customization ▾ */}
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <button
-                                            className={cn(
-                                                'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap transition-all',
-                                                customNavActive
-                                                    ? 'text-primary font-semibold'
-                                                    : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
-                                            )}
-                                        >
-                                            <MonitorIcon className="h-3.5 w-3.5" />
-                                            <span>Customization</span>
-                                            <ChevronDownIcon className="h-3 w-3 opacity-50" />
-                                        </button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="start" className="w-52 border-0 bg-popover/95 shadow-xl backdrop-blur">
-                                        <DropdownMenuGroup>
-                                            <DropdownMenuItem asChild>
-                                                <Link
-                                                    href="/settings/appearance"
-                                                    className={cn('w-full', path.startsWith('/settings/appearance') && 'text-primary')}
-                                                >
-                                                    <MonitorIcon className="h-4 w-4" />
-                                                    <span>Appearance</span>
-                                                </Link>
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem asChild>
-                                                <Link
-                                                    href="/settings/live-chat"
-                                                    className={cn('w-full', path.startsWith('/settings/live-chat') && 'text-primary')}
-                                                >
-                                                    <MessageSquareIcon className="h-4 w-4" />
-                                                    <span>Live Chat Widget</span>
-                                                </Link>
-                                            </DropdownMenuItem>
-                                        </DropdownMenuGroup>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
+                                {can.manageSettings && (
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <button
+                                                className={cn(
+                                                    'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap transition-all',
+                                                    customNavActive
+                                                        ? 'text-primary font-semibold'
+                                                        : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
+                                                )}
+                                            >
+                                                <MonitorIcon className="h-3.5 w-3.5" />
+                                                <span>Customization</span>
+                                                <ChevronDownIcon className="h-3 w-3 opacity-50" />
+                                            </button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="start" className="w-52 border-0 bg-popover/95 shadow-xl backdrop-blur">
+                                            <DropdownMenuGroup>
+                                                <DropdownMenuItem asChild>
+                                                    <Link
+                                                        href="/settings/appearance"
+                                                        className={cn('w-full', path.startsWith('/settings/appearance') && 'text-primary')}
+                                                    >
+                                                        <MonitorIcon className="h-4 w-4" />
+                                                        <span>Appearance</span>
+                                                    </Link>
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem asChild>
+                                                    <Link
+                                                        href="/settings/live-chat"
+                                                        className={cn('w-full', path.startsWith('/settings/live-chat') && 'text-primary')}
+                                                    >
+                                                        <MessageSquareIcon className="h-4 w-4" />
+                                                        <span>Live Chat Widget</span>
+                                                    </Link>
+                                                </DropdownMenuItem>
+                                            </DropdownMenuGroup>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                )}
 
                                 {/* Settings ▾ */}
                                 <DropdownMenu>
@@ -790,12 +805,14 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="start" className="w-52 border-0 bg-popover/95 shadow-xl backdrop-blur">
                                         <DropdownMenuGroup>
-                                            <DropdownMenuItem asChild>
-                                                <Link href="/settings" className={cn('w-full', path === '/settings' && 'text-primary')}>
-                                                    <SettingsIcon className="h-4 w-4" />
-                                                    <span>General</span>
-                                                </Link>
-                                            </DropdownMenuItem>
+                                            {can.manageSettings && (
+                                                <DropdownMenuItem asChild>
+                                                    <Link href="/settings" className={cn('w-full', path === '/settings' && 'text-primary')}>
+                                                        <SettingsIcon className="h-4 w-4" />
+                                                        <span>General</span>
+                                                    </Link>
+                                                </DropdownMenuItem>
+                                            )}
                                             <DropdownMenuItem asChild>
                                                 <Link
                                                     href="/settings/users"
@@ -805,15 +822,17 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
                                                     <span>Team</span>
                                                 </Link>
                                             </DropdownMenuItem>
-                                            <DropdownMenuItem asChild>
-                                                <Link
-                                                    href="/settings/modules"
-                                                    className={cn('w-full', path.startsWith('/settings/modules') && 'text-primary')}
-                                                >
-                                                    <PuzzleIcon className="h-4 w-4" />
-                                                    <span>Modules</span>
-                                                </Link>
-                                            </DropdownMenuItem>
+                                            {can.manageSettings && (
+                                                <DropdownMenuItem asChild>
+                                                    <Link
+                                                        href="/settings/modules"
+                                                        className={cn('w-full', path.startsWith('/settings/modules') && 'text-primary')}
+                                                    >
+                                                        <PuzzleIcon className="h-4 w-4" />
+                                                        <span>Modules</span>
+                                                    </Link>
+                                                </DropdownMenuItem>
+                                            )}
                                             <DropdownMenuItem asChild>
                                                 <Link
                                                     href="/settings/email"
@@ -832,16 +851,18 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
                                                     <span>API Keys</span>
                                                 </Link>
                                             </DropdownMenuItem>
-                                            <DropdownMenuItem asChild>
-                                                <Link
-                                                    href="/settings/audit-log"
-                                                    className={cn('w-full', path.startsWith('/settings/audit-log') && 'text-primary')}
-                                                >
-                                                    <ClipboardListIcon className="h-4 w-4" />
-                                                    <span>Audit Log</span>
-                                                </Link>
-                                            </DropdownMenuItem>
-                                            {(usePage<PageProps>().props as any).activeModules?.includes('SlaManager') && (
+                                            {can.manageSettings && (
+                                                <DropdownMenuItem asChild>
+                                                    <Link
+                                                        href="/settings/audit-log"
+                                                        className={cn('w-full', path.startsWith('/settings/audit-log') && 'text-primary')}
+                                                    >
+                                                        <ClipboardListIcon className="h-4 w-4" />
+                                                        <span>Audit Log</span>
+                                                    </Link>
+                                                </DropdownMenuItem>
+                                            )}
+                                            {can.manageSettings && activeModules.includes('SlaManager') && (
                                                 <>
                                                     <DropdownMenuItem asChild>
                                                         <Link
@@ -866,7 +887,7 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
                                                     </DropdownMenuItem>
                                                 </>
                                             )}
-                                            {(usePage<PageProps>().props as any).activeModules?.includes('ConversationRouting') && (
+                                            {can.manageSettings && activeModules.includes('ConversationRouting') && (
                                                 <DropdownMenuItem asChild>
                                                     <Link
                                                         href="/settings/routing"
@@ -877,7 +898,7 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
                                                     </Link>
                                                 </DropdownMenuItem>
                                             )}
-                                            {(usePage<PageProps>().props as any).activeModules?.includes('SatisfactionSurvey') && (
+                                            {can.manageSettings && activeModules.includes('SatisfactionSurvey') && (
                                                 <>
                                                     <DropdownMenuItem asChild>
                                                         <Link
@@ -902,7 +923,7 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
                                                     </DropdownMenuItem>
                                                 </>
                                             )}
-                                            {(usePage<PageProps>().props as any).activeModules?.includes('CustomerPortal') && (
+                                            {can.manageSettings && activeModules.includes('CustomerPortal') && (
                                                 <DropdownMenuItem asChild>
                                                     <Link
                                                         href="/settings/portal"

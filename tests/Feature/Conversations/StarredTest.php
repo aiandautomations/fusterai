@@ -70,7 +70,7 @@ test('starred filter returns only starred conversations', function () {
     ]);
 
     $this->actingAs($this->agent)
-        ->get('/conversations?starred=1')
+        ->get('/conversations?assigned=all&starred=1')
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->has('conversations.data', 1)

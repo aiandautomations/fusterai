@@ -197,3 +197,21 @@ test('agent cannot access audit log', function () {
         ->get('/settings/audit-log')
         ->assertForbidden();
 });
+
+test('agents cannot view or change workspace appearance', function () {
+    $agent = agentUser($this->workspace);
+
+    $this->actingAs($agent)->get('/settings/appearance')->assertForbidden();
+
+    $this->actingAs($agent)
+        ->patch('/settings/appearance', [
+            'mode' => 'dark',
+            'color' => 'blue',
+            'font' => 'inter',
+            'radius' => 'lg',
+            'contrast' => 'balanced',
+        ])
+        ->assertForbidden();
+
+    expect($this->workspace->fresh()->settings['appearance'] ?? null)->toBeNull();
+});

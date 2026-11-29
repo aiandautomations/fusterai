@@ -20,16 +20,11 @@ class ConversationPolicy
             return false;
         }
 
-        if ($user->isAdmin()) {
-            return true;
-        }
-
         // Non-admin agents with explicit mailbox assignments are restricted to those mailboxes.
         // Agents with no assignments can view all conversations (backward-compatible default).
-        $allowedMailboxIds = $user->mailboxes()->pluck('mailboxes.id');
+        $mailboxIds = $user->restrictedMailboxIds();
 
-        return $allowedMailboxIds->isEmpty()
-            || $allowedMailboxIds->contains($conversation->mailbox_id);
+        return $mailboxIds === null || in_array((int) $conversation->mailbox_id, $mailboxIds, true);
     }
 
     /**

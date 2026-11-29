@@ -30,6 +30,7 @@ interface Props {
     onAssignChange: (userId: string) => void;
     onMailboxChange?: (mailboxId: number) => void;
     onAddTag: (tagId: number) => void;
+    onRemoveTag?: (tagId: number) => void;
     onAddFolder?: (folderId: number) => void;
     onRemoveFolder?: (folderId: number) => void;
     onToggleFollow?: () => void;
@@ -65,6 +66,7 @@ export default function ConversationInspector({
     onAssignChange,
     onMailboxChange,
     onAddTag,
+    onRemoveTag,
     onAddFolder,
     onRemoveFolder,
     onToggleFollow,
@@ -286,10 +288,20 @@ export default function ConversationInspector({
                     {(conversation.tags ?? []).map((tag) => (
                         <span
                             key={tag.id}
-                            className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium"
+                            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
                             style={{ backgroundColor: `${tag.color}20`, color: tag.color }}
                         >
                             {tag.name}
+                            {onRemoveTag && (
+                                <button
+                                    type="button"
+                                    className="opacity-60 transition-opacity hover:opacity-100"
+                                    onClick={() => onRemoveTag(tag.id)}
+                                    aria-label={`Remove tag ${tag.name}`}
+                                >
+                                    <XIcon className="h-2.5 w-2.5" />
+                                </button>
+                            )}
                         </span>
                     ))}
                 </div>
