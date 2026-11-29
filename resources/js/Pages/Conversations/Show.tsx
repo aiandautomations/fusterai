@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 
 interface SurveyData {
-    rating: 'good' | 'bad';
+    rating: number;
     responded_at: string;
 }
 
@@ -387,7 +387,6 @@ export default function ConversationShow({ conversation, agents, tags, folders, 
                         mailboxes={mailboxes}
                         selectedFolderIds={convFolders}
                         isFollowing={isFollowing}
-                        survey={survey}
                         onStatusChange={updateStatus}
                         onPriorityChange={updatePriority}
                         onAssignChange={assignTo}

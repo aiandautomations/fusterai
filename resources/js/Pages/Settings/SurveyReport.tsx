@@ -2,17 +2,19 @@ import { router, Link } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import { cn } from '@/lib/utils';
+import CsatRating from '@/Components/CsatRating';
 
+// Mirrors SurveyReportController: ratings are 1–5, and 4–5 counts as satisfied.
 interface SurveyStats {
     total: number;
-    good: number;
-    bad: number;
-    score: number | null;
+    avg_score: number | null;
+    satisfied: number;
+    satisfaction_rate: number | null;
 }
 
 interface RecentResponse {
     id: number;
-    rating: 'good' | 'bad';
+    rating: number;
     responded_at: string;
     conversation_id: number;
     subject: string;
@@ -69,19 +71,26 @@ export default function SurveyReport({ stats, recent, days }: Props) {
 
                 <section className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                     <StatCard label="Total Responses" value={stats.total} />
-                    <StatCard label="Positive 👍" value={stats.good} tone="success" />
-                    <StatCard label="Negative 👎" value={stats.bad} tone="destructive" />
-                    <StatCard label="CSAT Score" value={stats.score !== null ? `${stats.score}%` : '—'} tone="primary" />
+                    <StatCard label="Satisfied (4–5)" value={stats.satisfied} tone="success" />
+                    <StatCard label="Not satisfied (1–3)" value={stats.total - stats.satisfied} tone="destructive" />
+                    <StatCard
+                        label="CSAT Score"
+                        value={stats.satisfaction_rate !== null ? `${stats.satisfaction_rate}%` : '—'}
+                        tone="primary"
+                    />
                 </section>
 
                 {stats.total > 0 && (
                     <section className="space-y-2">
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
-                            <span>👍 {stats.good}</span>
-                            <span>{stats.bad} 👎</span>
+                            <span>Average rating {stats.avg_score}/5</span>
+                            <span>{stats.satisfaction_rate}% satisfied</span>
                         </div>
                         <div className="h-3 rounded-full bg-muted overflow-hidden">
-                            <div className="h-full rounded-full bg-success transition-all" style={{ width: `${stats.score ?? 0}%` }} />
+                            <div
+                                className="h-full rounded-full bg-success transition-all"
+                                style={{ width: `${stats.satisfaction_rate ?? 0}%` }}
+                            />
                         </div>
                     </section>
                 )}
@@ -95,7 +104,7 @@ export default function SurveyReport({ stats, recent, days }: Props) {
                             <ul className="divide-y">
                                 {recent.map((r) => (
                                     <li key={r.id} className="flex items-center gap-4 px-5 py-3">
-                                        <span className="text-xl shrink-0">{r.rating === 'good' ? '👍' : '👎'}</span>
+                                        <CsatRating rating={r.rating} className="text-sm shrink-0 w-48" />
                                         <div className="flex-1 min-w-0">
                                             <Link
                                                 href={`/conversations/${r.conversation_id}`}

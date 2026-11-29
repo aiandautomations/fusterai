@@ -7,11 +7,6 @@ import StatusDot from '@/Components/StatusDot';
 import { EyeIcon, EyeOffIcon, XIcon, ChevronDownIcon, ArrowUpRightIcon, UserCheckIcon, StarIcon } from 'lucide-react';
 import type { PageProps } from '@/types';
 
-interface SurveyData {
-    rating: 'good' | 'bad';
-    responded_at: string;
-}
-
 type InspectorConversation = Conversation & {
     followers?: Pick<User, 'id' | 'name' | 'avatar'>[];
 };
@@ -24,7 +19,6 @@ interface Props {
     mailboxes?: Pick<Mailbox, 'id' | 'name'>[];
     selectedFolderIds?: number[];
     isFollowing?: boolean;
-    survey?: SurveyData | null;
     onStatusChange: (status: string) => void;
     onPriorityChange: (priority: string) => void;
     onAssignChange: (userId: string) => void;
@@ -60,7 +54,6 @@ export default function ConversationInspector({
     mailboxes = [],
     selectedFolderIds = [],
     isFollowing = false,
-    survey,
     onStatusChange,
     onPriorityChange,
     onAssignChange,
@@ -402,31 +395,6 @@ export default function ConversationInspector({
                         </div>
                     ) : (
                         <p className="text-[11px] italic text-muted-foreground/50">No followers yet</p>
-                    )}
-                </div>
-            )}
-
-            {/* ── CSAT ── */}
-            {(survey || conversation.status === 'closed') && (
-                <div className="px-4 py-4">
-                    <p className="mb-2.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60">CSAT</p>
-                    {survey ? (
-                        <div className="flex items-center gap-2.5">
-                            <span className="text-lg">{survey.rating === 'good' ? '👍' : '👎'}</span>
-                            <div>
-                                <p
-                                    className={cn(
-                                        'text-[12px] font-semibold',
-                                        survey.rating === 'good' ? 'text-emerald-600' : 'text-destructive',
-                                    )}
-                                >
-                                    {survey.rating === 'good' ? 'Positive' : 'Negative'}
-                                </p>
-                                <p className="text-[11px] text-muted-foreground">{new Date(survey.responded_at).toLocaleDateString()}</p>
-                            </div>
-                        </div>
-                    ) : (
-                        <p className="text-[11px] italic text-muted-foreground/50">No response yet</p>
                     )}
                 </div>
             )}

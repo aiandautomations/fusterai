@@ -30,6 +30,7 @@ export default function GlobalSearch() {
     const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
     const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
+    const dropdownRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
     // Recalculate dropdown position whenever it opens
@@ -72,10 +73,12 @@ export default function GlobalSearch() {
         }, 300);
     }, [query]);
 
-    // Close on outside click
+    // Close on outside click. The dropdown is portalled to <body>, so it must count as
+    // "inside" too — otherwise mousedown on a result closes it before the click lands.
     useEffect(() => {
         const handler = (e: MouseEvent) => {
-            if (!containerRef.current?.contains(e.target as Node)) {
+            const target = e.target as Node;
+            if (!containerRef.current?.contains(target) && !dropdownRef.current?.contains(target)) {
                 setOpen(false);
             }
         };
@@ -103,6 +106,7 @@ export default function GlobalSearch() {
 
     const dropdown = open ? (
         <div
+            ref={dropdownRef}
             style={dropdownStyle}
             className="bg-popover border border-border rounded-lg shadow-xl overflow-hidden max-h-80 overflow-y-auto"
         >

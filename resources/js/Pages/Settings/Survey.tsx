@@ -50,7 +50,7 @@ export default function Survey({ survey }: Props) {
                         <div>
                             <h2 className="text-[15px] font-semibold">Survey settings</h2>
                             <p className="text-xs text-muted-foreground mt-0.5">
-                                A 👍 / 👎 email is sent to the customer after a conversation closes.
+                                A 1–5 rating email is sent to the customer after a conversation closes.
                             </p>
                         </div>
                     </div>

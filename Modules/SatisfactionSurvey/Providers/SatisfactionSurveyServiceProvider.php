@@ -46,7 +46,7 @@ class SatisfactionSurveyServiceProvider extends ServiceProvider
 
         // ── Filter: note AI about survey ──────────────────────────────────────
         Hooks::addFilter('ai.system_prompt', function (string $prompt) {
-            return $prompt."\n\nNote: A satisfaction survey (👍/👎) will be emailed to the customer automatically when this conversation is closed.";
+            return $prompt."\n\nNote: A satisfaction survey (1–5 rating) will be emailed to the customer automatically when this conversation is closed.";
         });
     }
 }

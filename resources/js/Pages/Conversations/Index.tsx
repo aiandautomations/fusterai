@@ -208,7 +208,7 @@ interface Props {
     isFollowing: boolean;
     activeView?: { id: number; name: string; color: string; filters: CustomView['filters'] } | null;
     survey?: {
-        rating: 'good' | 'bad';
+        rating: number;
         responded_at: string;
     } | null;
 }
@@ -1345,7 +1345,7 @@ function EmailDetail({
     folders: Folder[];
     isFollowing: boolean;
     survey?: {
-        rating: 'good' | 'bad';
+        rating: number;
         responded_at: string;
     } | null;
 }) {
@@ -1825,7 +1825,6 @@ function EmailDetail({
                             mailboxes={mailboxes}
                             selectedFolderIds={folderIds}
                             isFollowing={isFollowing}
-                            survey={survey}
                             onStatusChange={updateStatus}
                             onPriorityChange={updatePriority}
                             onAssignChange={assignTo}

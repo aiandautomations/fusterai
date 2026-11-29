@@ -1,7 +1,7 @@
-import React from 'react';
+import CsatRating from '@/Components/CsatRating';
 
 interface SurveyData {
-    rating: 'good' | 'bad';
+    rating: number; // 1–5
     responded_at: string;
 }
 
@@ -18,14 +18,9 @@ export default function SurveySidebarPanel({ survey, conversationStatus }: Props
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">CSAT</p>
 
             {survey ? (
-                <div className="flex items-center gap-2">
-                    <span className={`text-xl ${survey.rating === 'good' ? '' : ''}`}>{survey.rating === 'good' ? '👍' : '👎'}</span>
-                    <div>
-                        <p className={`text-sm font-medium ${survey.rating === 'good' ? 'text-green-700' : 'text-red-700'}`}>
-                            {survey.rating === 'good' ? 'Good' : 'Bad'}
-                        </p>
-                        <p className="text-xs text-muted-foreground">{new Date(survey.responded_at).toLocaleDateString()}</p>
-                    </div>
+                <div className="space-y-0.5">
+                    <CsatRating rating={survey.rating} className="text-sm" />
+                    <p className="text-xs text-muted-foreground">{new Date(survey.responded_at).toLocaleDateString()}</p>
                 </div>
             ) : (
                 <p className="text-xs text-muted-foreground italic">Survey sent — awaiting response</p>
