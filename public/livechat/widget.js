@@ -351,7 +351,9 @@
             }
         }
 
-        document.getElementById('fusterai-typing-label').textContent = (agentName || 'Agent') + ' is typing…';
+        // Look inside typingEl: on first use it is not in the document yet, so getElementById
+        // would return null and the indicator would never appear.
+        typingEl.querySelector('#fusterai-typing-label').textContent = (agentName || 'Agent') + ' is typing…';
 
         if (!typingEl.parentNode) {
             messagesEl.appendChild(typingEl);
@@ -519,7 +521,9 @@
             if (xhr.status >= 200 && xhr.status < 300) {
                 try {
                     var resp = JSON.parse(xhr.responseText);
-                    if (resp.conversation_id && !conversationId) {
+                    // A returning visitor gets a new conversation once the old one is closed:
+                    // follow it, so history and typing use the chat that is actually open.
+                    if (resp.conversation_id && String(resp.conversation_id) !== String(conversationId)) {
                         conversationId = resp.conversation_id;
                         localStorage.setItem(LS_KEY_CONV, conversationId);
                         subscribeToConversation(conversationId);

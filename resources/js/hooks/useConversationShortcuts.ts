@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { router } from '@inertiajs/react';
 
 type ShortcutOpts = {
     conversationId: number;
@@ -72,7 +71,6 @@ type ListShortcutOpts = {
  *
  *   j — next conversation
  *   k — previous conversation
- *   Enter / o — open selected conversation
  */
 export function useConversationListShortcuts(opts: ListShortcutOpts) {
     const optsRef = useRef(opts);
@@ -101,14 +99,6 @@ export function useConversationListShortcuts(opts: ListShortcutOpts) {
                     e.preventDefault();
                     const prev = idx > 0 ? conversationIds[idx - 1] : conversationIds[conversationIds.length - 1];
                     onSelect(prev);
-                    break;
-                }
-                case 'Enter':
-                case 'o': {
-                    if (currentId) {
-                        e.preventDefault();
-                        router.visit(`/conversations/${currentId}`);
-                    }
                     break;
                 }
             }

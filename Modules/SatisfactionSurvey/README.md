@@ -170,9 +170,9 @@ When the `SatisfactionSurvey` module is active, the conversation sidebar shows a
 - **👎 Bad** + date — customer rated the experience negatively
 - Hidden — conversation is still open (survey not sent yet)
 
-### Frontend slot system (for future use)
+### Frontend slot system
 
-The module ships a `SurveySidebarPanel.tsx` component. If you want to render it via the `SlotRenderer` slot system instead of the current inline approach, register it in `resources/js/app.tsx`:
+The module ships a `SurveySidebarPanel.tsx` component, registered in `resources/js/app.tsx` (only while the module is active):
 
 ```tsx
 import SurveySidebarPanel from '../../Modules/SatisfactionSurvey/Resources/js/SurveySidebarPanel';
@@ -181,7 +181,7 @@ import { registerSlot } from '@/Components/SlotRenderer';
 registerSlot('conversation.sidebar.bottom', SurveySidebarPanel);
 ```
 
-Then place the renderer in the conversation sidebar:
+The inbox's conversation details panel (`ConversationSidebar`) already renders this slot:
 
 ```tsx
 <SlotRenderer

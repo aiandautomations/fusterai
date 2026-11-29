@@ -38,7 +38,7 @@ export default function SurveySidebarPanel({ survey, conversationStatus }: Props
  *   import { registerSlot } from '@/Components/SlotRenderer';
  *   registerSlot('conversation.sidebar.bottom', SurveySidebarPanel);
  *
- * Then in Conversations/Show.tsx sidebar:
+ * The inbox's conversation details panel (ConversationSidebar) renders the slot:
  *   <SlotRenderer name="conversation.sidebar.bottom" props={{ survey, conversationStatus: conversation.status }} />
  *
  * ─────────────────────────────────────────────────────────────────────────────

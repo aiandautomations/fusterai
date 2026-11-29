@@ -74,7 +74,7 @@ See [AI Setup](ai-setup.md) for configuration.
 | `NewThreadReceived` | New message arrives | Appends the message in real time |
 | `AiSuggestionReady` | AI finishes generating | Populates the AI assist panel |
 | `AgentTyping` | Agent opens the reply box | Shows the "X is viewing" collision indicator |
-| `VisitorTyping` | Widget visitor types | Shows a typing indicator in the agent console |
+| `VisitorTyping` | Widget visitor types | Shows a typing indicator on the chat in the inbox |
 
 ---
 

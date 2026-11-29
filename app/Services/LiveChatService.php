@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Domains\Channel\Jobs\HandleLiveChatMessageJob;
 use App\Domains\Conversation\Models\Conversation;
 use App\Domains\Customer\Models\Customer;
+use App\Domains\Mailbox\Models\Mailbox;
 use App\Enums\ChannelType;
 use App\Enums\ConversationStatus;
 use Illuminate\Support\Collection;
@@ -48,6 +49,8 @@ class LiveChatService
 
             return Conversation::create([
                 'workspace_id' => $validated['workspace_id'],
+                // Chats live in the workspace's chat mailbox so mailbox access rules apply to them.
+                'mailbox_id' => $this->chatMailboxId($validated['workspace_id']),
                 'customer_id' => $customer->id,
                 'subject' => 'Live chat with '.($validated['visitor_name'] ?? 'Visitor'),
                 'status' => ConversationStatus::Open,
@@ -67,6 +70,16 @@ class LiveChatService
             'status' => 'sent',
             'conversation_id' => $conversation->id,
         ];
+    }
+
+    /** The workspace's live chat mailbox (first active chat mailbox), or null when there is none. */
+    public function chatMailboxId(int $workspaceId): ?int
+    {
+        return Mailbox::where('workspace_id', $workspaceId)
+            ->where('channel_type', ChannelType::Chat)
+            ->where('active', true)
+            ->orderBy('id')
+            ->value('id');
     }
 
     /**

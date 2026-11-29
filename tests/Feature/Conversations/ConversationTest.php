@@ -35,17 +35,17 @@ test('agent can view conversations list', function () {
         ->assertInertia(fn ($page) => $page->component('Conversations/Index'));
 });
 
-test('agent can view a conversation', function () {
+test('a conversation link opens the conversation in the inbox', function () {
     $conversation = Conversation::factory()->create([
         'workspace_id' => $this->workspace->id,
         'mailbox_id' => $this->mailbox->id,
         'customer_id' => $this->customer->id,
+        'status' => 'open',
     ]);
 
     $this->actingAs($this->user)
         ->get("/conversations/{$conversation->id}")
-        ->assertOk()
-        ->assertInertia(fn ($page) => $page->component('Conversations/Show'));
+        ->assertRedirect("/conversations?conversation={$conversation->id}&status=open&assigned=all");
 });
 
 test('agent cannot view conversation from another workspace', function () {

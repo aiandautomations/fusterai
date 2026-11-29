@@ -6,6 +6,7 @@ use App\Domains\Customer\Models\Customer;
 use App\Domains\Mailbox\Models\Mailbox;
 use App\Models\ConversationRead;
 use App\Models\Workspace;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function () {
@@ -130,4 +131,81 @@ test('agents are told which admin areas they cannot open', function () {
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('auth.can.manageSettings', true)
             ->where('auth.can.accessReports', true));
+});
+
+// ── Live chats in the inbox ──────────────────────────────────────────────────
+
+test('the live chat filter lists only chats the agent can access', function () {
+    $chatMailbox = Mailbox::factory()->create(['workspace_id' => $this->workspace->id, 'channel_type' => 'chat']);
+    $this->agent->mailboxes()->attach([$this->support->id, $chatMailbox->id]);
+    $chat = inboxConversation($this, ['mailbox_id' => $chatMailbox->id, 'channel_type' => 'chat']);
+    inboxConversation($this, ['mailbox_id' => $this->support->id]); // email, filtered out
+    inboxConversation($this, ['mailbox_id' => null, 'channel_type' => 'chat']); // no mailbox, not accessible
+
+    $this->actingAs($this->agent)
+        ->get('/conversations?assigned=all&channel_type=chat')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.channel_type', 'chat')
+            ->where('conversations.data', fn ($data) => collect($data)->pluck('id')->all() === [$chat->id])
+            ->where('counts.chats', 1));
+});
+
+test('an unknown channel filter is rejected', function () {
+    $this->actingAs($this->agent)
+        ->get('/conversations?channel_type=carrier-pigeon')
+        ->assertSessionHasErrors('channel_type');
+});
+
+// ── Permanent conversation links (/conversations/{id}) ───────────────────────
+
+test('a conversation link opens its status tab, and the team list when it is not yours', function () {
+    $mine = inboxConversation($this, ['assigned_user_id' => $this->agent->id, 'status' => 'pending']);
+    $theirs = inboxConversation($this, ['assigned_user_id' => null, 'status' => 'closed']);
+    $snoozed = inboxConversation($this, ['assigned_user_id' => $this->agent->id, 'snoozed_until' => now()->addDay()]);
+
+    $this->actingAs($this->agent)->get("/conversations/{$mine->id}")
+        ->assertRedirect("/conversations?conversation={$mine->id}&status=pending");
+    $this->actingAs($this->agent)->get("/conversations/{$theirs->id}")
+        ->assertRedirect("/conversations?conversation={$theirs->id}&status=closed&assigned=all");
+    $this->actingAs($this->agent)->get("/conversations/{$snoozed->id}")
+        ->assertRedirect("/conversations?conversation={$snoozed->id}&status=snoozed");
+});
+
+test('a conversation link still refuses mailboxes the agent cannot access', function () {
+    $this->agent->mailboxes()->attach($this->support->id);
+    $sales = inboxConversation($this, ['mailbox_id' => $this->sales->id]);
+
+    $this->actingAs($this->agent)->get("/conversations/{$sales->id}")->assertForbidden();
+});
+
+test('creating a conversation opens it in the inbox', function () {
+    Queue::fake();
+
+    $response = $this->actingAs($this->agent)->post('/conversations', [
+        'mailbox_id' => $this->support->id,
+        'customer_id' => $this->customer->id,
+        'subject' => 'Inbox redirect check',
+        'body' => '<p>Hi</p>',
+    ]);
+
+    $id = Conversation::where('subject', 'Inbox redirect check')->value('id');
+    $response->assertRedirect("/conversations?conversation={$id}&status=open&assigned=all");
+});
+
+test('merging opens the target conversation in the inbox', function () {
+    $source = inboxConversation($this);
+    $target = inboxConversation($this, ['assigned_user_id' => $this->agent->id]);
+
+    $this->actingAs($this->agent)
+        ->post("/conversations/{$source->id}/merge", ['into_id' => $target->id])
+        ->assertRedirect("/conversations?conversation={$target->id}&status=open");
+});
+
+test('search results link into the inbox', function () {
+    inboxConversation($this, ['subject' => 'Searchable invoice question']);
+
+    $this->actingAs($this->agent)
+        ->getJson('/search?q=invoice')
+        ->assertOk()
+        ->assertJsonPath('results.0.url', fn ($url) => str_starts_with($url, '/conversations?conversation='));
 });

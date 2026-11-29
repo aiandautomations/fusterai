@@ -100,6 +100,10 @@ class ConversationController extends Controller
             $query->whereHas('folders', fn ($q) => $q->where('folders.id', $folderId));
         }
 
+        if ($channelType = $request->get('channel_type')) {
+            $query->where('channel_type', $channelType);
+        }
+
         if ($dateFrom = $request->get('date_from')) {
             $query->whereDate('created_at', '>=', $dateFrom);
         }
@@ -138,7 +142,7 @@ class ConversationController extends Controller
             return $conv;
         });
 
-        $mailboxes = Mailbox::where('workspace_id', $user->workspace_id)->get(['id', 'name', 'email']);
+        $mailboxes = Mailbox::where('workspace_id', $user->workspace_id)->get(['id', 'name', 'email', 'active']);
         $tags = Tag::where('workspace_id', $user->workspace_id)->get(['id', 'name', 'color']);
         $folders = Folder::where('workspace_id', $user->workspace_id)->orderBy('order')->get(['id', 'name', 'color', 'icon']);
         $counts = $this->service->folderCounts($user);
@@ -181,7 +185,7 @@ class ConversationController extends Controller
             'agents' => $agents,
             'selected' => $selected,
             'isFollowing' => $isFollowing,
-            'filters' => $request->only(['status', 'mailbox', 'assigned', 'tag', 'priority', 'conversation', 'date_from', 'date_to', 'view', 'starred', 'folder']),
+            'filters' => $request->only(['status', 'mailbox', 'assigned', 'tag', 'priority', 'conversation', 'date_from', 'date_to', 'view', 'starred', 'folder', 'channel_type']),
             'activeView' => $activeView ? [
                 'id' => $activeView->id,
                 'name' => $activeView->name,
@@ -192,56 +196,22 @@ class ConversationController extends Controller
         ]);
     }
 
-    public function show(Request $request, Conversation $conversation): Response
+    /**
+     * Permanent link to a conversation (emails, notifications, bookmarks). The inbox is the
+     * only conversation screen, so this checks access and opens it there.
+     */
+    public function show(Request $request, Conversation $conversation): RedirectResponse
     {
         $this->authorize('view', $conversation);
 
-        // Auto-mark as read when the conversation is opened
-        ConversationRead::markRead($request->user()->id, $conversation->id);
-
-        $conversation->load([
-            'customer',
-            'mailbox',
-            'assignedUser',
-            'tags',
-            'folders',
-            'followers:id,name,avatar',
-            'threads.user',
-            'threads.customer',
-            'threads.attachments',
-            'aiSuggestions' => fn ($q) => $q->where('type', 'reply')->latest()->limit(1),
-        ]);
-
-        $agents = User::where('workspace_id', $request->user()->workspace_id)
-            ->get(['id', 'name', 'avatar']);
-
-        $tags = Tag::where('workspace_id', $request->user()->workspace_id)->get();
-
-        $folders = Folder::where('workspace_id', $request->user()->workspace_id)
-            ->orderBy('order')->get(['id', 'name', 'color', 'icon']);
-
-        $mailboxes = Mailbox::where('workspace_id', $request->user()->workspace_id)
-            ->where('active', true)->get(['id', 'name']);
-
-        $extra = Hooks::applyFilters('conversation.show.extra', [], $conversation);
-
-        return Inertia::render('Conversations/Show', [
-            'conversation' => $conversation,
-            'agents' => $agents,
-            'tags' => $tags,
-            'folders' => $folders,
-            'convFolders' => $conversation->folders->pluck('id'),
-            'mailboxes' => $mailboxes,
-            'isFollowing' => $conversation->followers->contains('id', $request->user()->id),
-            ...$extra,
-        ]);
+        return redirect($this->service->inboxUrl($conversation, $request->user()));
     }
 
     public function store(StoreConversationRequest $request): RedirectResponse
     {
         ['conversation' => $conversation] = $this->service->create($request->validated(), $request->user()->workspace_id, $request->user());
 
-        return redirect()->route('conversations.show', $conversation);
+        return redirect($this->service->inboxUrl($conversation, $request->user()));
     }
 
     public function updateStatus(UpdateStatusRequest $request, Conversation $conversation): RedirectResponse
@@ -301,7 +271,7 @@ class ConversationController extends Controller
 
         $this->service->merge($conversation, $target, $request->user());
 
-        return redirect()->route('conversations.show', $target);
+        return redirect($this->service->inboxUrl($target, $request->user()));
     }
 
     public function syncTags(SyncTagsRequest $request, Conversation $conversation): RedirectResponse

@@ -6,33 +6,23 @@ use App\Domains\Conversation\Models\Conversation;
 use App\Events\AgentTyping;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
-use Inertia\Response;
 
 class LiveChatController extends Controller
 {
-    public function index(Request $request): Response
+    /**
+     * Live chats are handled in the inbox; this keeps the old /live-chat address working
+     * by opening the inbox filtered to open chats.
+     */
+    public function index(): RedirectResponse
     {
-        $user = $request->user();
-
-        $conversations = Conversation::query()
-            ->where('workspace_id', $user->workspace_id)
-            ->where('channel_type', 'chat')
-            ->where('status', 'open')
-            ->with('customer')
-            ->orderByDesc('last_reply_at')
-            ->get();
-
-        return Inertia::render('LiveChat/Index', [
-            'conversations' => $conversations,
-        ]);
+        return redirect()->route('conversations.index', ['channel_type' => 'chat', 'status' => 'open', 'assigned' => 'all']);
     }
 
     public function typing(Request $request, Conversation $conversation): JsonResponse
     {
-        // Ensure conversation belongs to agent's workspace
-        abort_unless($conversation->workspace_id === $request->user()->workspace_id, 403);
+        $this->authorize('view', $conversation);
 
         broadcast(new AgentTyping($conversation, $request->user()->name))->toOthers();
 
