@@ -22,6 +22,9 @@ class SendSurveyJob implements ShouldQueue
 
     public int $backoff = 60;
 
+    /** The conversation may be deleted before the delayed survey runs; drop the job instead of failing. */
+    public bool $deleteWhenMissingModels = true;
+
     public function __construct(public readonly Conversation $conversation) {}
 
     public function handle(): void

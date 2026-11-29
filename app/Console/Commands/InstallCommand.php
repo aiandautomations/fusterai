@@ -85,7 +85,7 @@ class InstallCommand extends Command
             'name' => $adminName,
             'email' => $adminEmail,
             'password' => Hash::make((string) $password),
-            'role' => 'admin',
+            'role' => 'super_admin',
         ]);
 
         if ($apiKey) {

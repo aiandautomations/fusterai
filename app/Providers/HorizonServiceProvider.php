@@ -13,8 +13,8 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
     }
 
     /**
-     * Only workspace admins can access the Horizon dashboard.
-     * In local environments, access is always granted.
+     * Horizon shows queued jobs from every workspace, so only super admins may
+     * access it. In local environments, access is always granted.
      */
     protected function gate(): void
     {
@@ -23,7 +23,7 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
                 return true;
             }
 
-            return $user && $user->isAdmin();
+            return $user && $user->isSuperAdmin();
         });
     }
 }

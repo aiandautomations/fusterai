@@ -21,6 +21,14 @@ test('any agent can view the users settings page', function () {
         ->assertInertia(fn ($page) => $page->component('Settings/Users'));
 });
 
+test('admins can manage the team, agents only view it', function () {
+    $this->actingAs($this->admin)->get('/settings/users')
+        ->assertInertia(fn ($page) => $page->where('canManage', true));
+
+    $this->actingAs($this->agent)->get('/settings/users')
+        ->assertInertia(fn ($page) => $page->where('canManage', false));
+});
+
 test('users page requires auth', function () {
     $this->get('/settings/users')->assertRedirect('/login');
 });

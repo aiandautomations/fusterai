@@ -291,3 +291,17 @@ test('conversation screens receive the CSAT rating as a 1-5 number', function ()
         ->get(route('settings.survey.report'))
         ->assertInertia(fn ($page) => $page->where('recent.0.rating', 5));
 });
+
+test('survey job is dropped without failing when the conversation was deleted', function () {
+    Mail::fake();
+    $conversation = Conversation::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'mailbox_id' => $this->mailbox->id,
+        'customer_id' => $this->customer->id,
+    ]);
+    $conversation->forceDelete();
+
+    SendSurveyJob::dispatch($conversation)->onConnection('sync');
+
+    Mail::assertNothingSent();
+});

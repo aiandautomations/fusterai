@@ -108,7 +108,7 @@ Route::middleware('auth')->group(function () {
 
     // ── Mailboxes ─────────────────────────────────────────────────────────────
 
-    Route::resource('mailboxes', MailboxController::class);
+    Route::resource('mailboxes', MailboxController::class)->except('show');
     Route::get('/mailboxes/{mailbox}/whatsapp', [WhatsAppMailboxController::class, 'show'])->name('mailboxes.whatsapp');
     Route::post('/mailboxes/{mailbox}/whatsapp', [WhatsAppMailboxController::class, 'update'])->name('mailboxes.whatsapp.update');
 

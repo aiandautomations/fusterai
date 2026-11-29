@@ -66,11 +66,7 @@ class AiSettingsService
         $creds = $this->resolveCredentials($workspaceId);
 
         // Determine which config keys will be mutated so we can restore them
-        $configKey = match ($creds['provider']) {
-            'openai', 'openai-compatible' => 'ai.providers.openai.key',
-            'openrouter' => 'ai.providers.openrouter.key',
-            default => 'ai.providers.anthropic.key',
-        };
+        $configKey = $this->providerKeyConfig($creds['provider']);
 
         $originalKey = config($configKey);
         $originalUrl = config('ai.providers.openai.url');
@@ -92,10 +88,28 @@ class AiSettingsService
     }
 
     /**
-     * Check whether a workspace-level AI feature flag is enabled.
+     * Whether the workspace can reach an AI provider: its own key, the server's
+     * .env key for that provider, or a keyless openai-compatible endpoint.
+     */
+    public function isConfigured(int $workspaceId): bool
+    {
+        $creds = $this->resolveCredentials($workspaceId);
+
+        return ! empty($creds['key'])
+            || ! empty(config($this->providerKeyConfig($creds['provider'])))
+            || ($creds['provider'] === 'openai-compatible' && ! empty($creds['base_url']));
+    }
+
+    /**
+     * Check whether a workspace-level AI feature flag is enabled. A feature is
+     * never enabled when no AI provider is configured, so its jobs are not queued.
      */
     public function isFeatureEnabled(int $workspaceId, string $feature): bool
     {
+        if (! $this->isConfigured($workspaceId)) {
+            return false;
+        }
+
         $settings = Cache::remember(
             "workspace.ai_settings.{$workspaceId}",
             now()->addMinutes(5),
@@ -167,5 +181,14 @@ class AiSettingsService
         $workspace->save();
 
         Cache::forget("workspace.ai_settings.{$workspaceId}");
+    }
+
+    private function providerKeyConfig(string $provider): string
+    {
+        return match ($provider) {
+            'openai', 'openai-compatible' => 'ai.providers.openai.key',
+            'openrouter' => 'ai.providers.openrouter.key',
+            default => 'ai.providers.anthropic.key',
+        };
     }
 }

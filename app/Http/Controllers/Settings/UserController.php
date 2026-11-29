@@ -47,6 +47,7 @@ class UserController extends Controller
         return Inertia::render('Settings/Users', [
             'users' => $users,
             'mailboxes' => $mailboxes,
+            'canManage' => $request->user()->can('create', User::class),
         ]);
     }
 

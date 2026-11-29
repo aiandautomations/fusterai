@@ -11,10 +11,17 @@ interface Ticket {
     created_at: string;
 }
 
+interface Paginated<T> {
+    data: T[];
+    total: number;
+    prev_page_url: string | null;
+    next_page_url: string | null;
+}
+
 interface Props {
     workspace: { name: string; slug: string };
     customer: { name: string; email: string };
-    tickets: Ticket[];
+    tickets: Paginated<Ticket>;
 }
 
 const statusColors: Record<string, string> = {
@@ -35,7 +42,7 @@ export default function TicketsIndex({ workspace, customer, tickets }: Props) {
 
             <div className="flex items-center justify-between mb-5">
                 <p className="text-sm text-gray-500">
-                    {tickets.length} ticket{tickets.length !== 1 ? 's' : ''}
+                    {tickets.total} ticket{tickets.total !== 1 ? 's' : ''}
                 </p>
                 <Link
                     href={route('portal.tickets.create', workspace.slug)}
@@ -57,7 +64,7 @@ export default function TicketsIndex({ workspace, customer, tickets }: Props) {
                 </Link>
             </div>
 
-            {tickets.length === 0 ? (
+            {tickets.data.length === 0 ? (
                 <div className="bg-white rounded-xl border border-gray-200 p-10 text-center">
                     <p className="text-sm text-gray-500 mb-3">You haven't submitted any tickets yet.</p>
                     <Link
@@ -69,7 +76,7 @@ export default function TicketsIndex({ workspace, customer, tickets }: Props) {
                 </div>
             ) : (
                 <div className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
-                    {tickets.map((ticket) => (
+                    {tickets.data.map((ticket) => (
                         <Link
                             key={ticket.id}
                             href={route('portal.tickets.show', [workspace.slug, ticket.id])}
@@ -89,6 +96,23 @@ export default function TicketsIndex({ workspace, customer, tickets }: Props) {
                             </span>
                         </Link>
                     ))}
+                </div>
+            )}
+
+            {(tickets.prev_page_url || tickets.next_page_url) && (
+                <div className="flex items-center justify-between mt-4 text-sm">
+                    {tickets.prev_page_url ? (
+                        <Link href={tickets.prev_page_url} className="font-medium text-violet-600 hover:underline">
+                            ← Newer
+                        </Link>
+                    ) : (
+                        <span />
+                    )}
+                    {tickets.next_page_url && (
+                        <Link href={tickets.next_page_url} className="font-medium text-violet-600 hover:underline">
+                            Older →
+                        </Link>
+                    )}
                 </div>
             )}
         </PortalLayout>

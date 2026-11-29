@@ -19,6 +19,7 @@ use App\Events\AiSuggestionFailed;
 use App\Models\Workspace;
 use App\Services\AiSettingsService;
 use App\Support\SsrfGuard;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -147,6 +148,7 @@ test('AI feature flag disabled for workspace skips reply suggestion job', functi
 });
 
 test('AI feature flag enabled for workspace dispatches reply suggestion job', function () {
+    config(['ai.providers.anthropic.key' => 'server-key']);
     $this->workspace->update([
         'settings' => ['ai_features' => ['reply_suggestions' => true, 'auto_categorization' => true]],
     ]);
@@ -159,6 +161,37 @@ test('AI feature flag enabled for workspace dispatches reply suggestion job', fu
     }
 
     Queue::assertPushedOn('ai', GenerateReplySuggestionJob::class);
+});
+
+test('AI features are disabled when no provider key is configured anywhere', function () {
+    config(['ai.providers.anthropic.key' => null]);
+
+    expect(app(AiSettingsService::class)->isConfigured($this->workspace->id))->toBeFalse()
+        ->and(app(AiSettingsService::class)->isFeatureEnabled($this->workspace->id, 'summarization'))->toBeFalse();
+});
+
+test('AI is configured by the server .env key when the workspace has none', function () {
+    config(['ai.providers.anthropic.key' => 'server-key']);
+
+    expect(app(AiSettingsService::class)->isConfigured($this->workspace->id))->toBeTrue()
+        ->and(app(AiSettingsService::class)->isFeatureEnabled($this->workspace->id, 'summarization'))->toBeTrue();
+});
+
+test('AI is configured by a workspace key', function () {
+    config(['ai.providers.anthropic.key' => null]);
+    $this->workspace->update(['settings' => ['ai_api_key' => Crypt::encryptString('workspace-key')]]);
+
+    expect(app(AiSettingsService::class)->isConfigured($this->workspace->id))->toBeTrue();
+});
+
+test('closing a conversation does not queue a summary when AI is not configured', function () {
+    config(['ai.providers.anthropic.key' => null]);
+    Queue::fake();
+
+    $this->actingAs(adminUser($this->workspace))
+        ->patch("/conversations/{$this->conversation->id}/status", ['status' => 'closed']);
+
+    Queue::assertNotPushed(SummarizeConversationJob::class);
 });
 
 // ── failed() callbacks ─────────────────────────────────────────────────────────

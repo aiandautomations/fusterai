@@ -9,6 +9,7 @@ use App\Domains\Conversation\Models\Tag;
 use App\Domains\Mailbox\Models\Mailbox;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\AiSettingsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
@@ -84,7 +85,7 @@ class HandleInertiaRequests extends Middleware
             'notifications' => [
                 'unread_count' => fn () => $agentUser?->unreadNotifications()->count() ?? 0,
             ],
-            'aiConfigured' => fn () => ! empty($getWorkspace()?->settings['ai_api_key']),
+            'aiConfigured' => fn () => $agentUser && app(AiSettingsService::class)->isConfigured($agentUser->workspace_id),
             'mailboxes' => fn () => $agentUser
                 ? Mailbox::where('workspace_id', $agentUser->workspace_id)
                     ->get(['id', 'name'])

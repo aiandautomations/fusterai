@@ -38,6 +38,7 @@ interface Mailbox {
 interface Props {
     users: User[];
     mailboxes: Mailbox[];
+    canManage: boolean;
 }
 
 // ── Role config ───────────────────────────────────────────────────────────────
@@ -175,6 +176,7 @@ function UserRow({
     setMailboxPanel,
     allMailboxes,
     onDelete,
+    canManage,
 }: {
     user: User;
     isSelf: boolean;
@@ -184,6 +186,7 @@ function UserRow({
     setMailboxPanel: (id: number | null) => void;
     allMailboxes: Mailbox[];
     onDelete: (user: User) => void;
+    canManage: boolean;
 }) {
     const isEditing = editingId === user.id;
     const showMailbox = mailboxPanel === user.id;
@@ -225,8 +228,9 @@ function UserRow({
                 <button
                     type="button"
                     onClick={() => setMailboxPanel(showMailbox ? null : user.id)}
+                    disabled={!canManage}
                     className={cn(
-                        'hidden sm:flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all border',
+                        'hidden sm:flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all border disabled:pointer-events-none',
                         showMailbox
                             ? 'border-primary/30 bg-primary/5 text-primary'
                             : 'border-border text-muted-foreground hover:text-foreground hover:bg-muted/40',
@@ -234,33 +238,35 @@ function UserRow({
                 >
                     <MailIcon className="h-3 w-3" />
                     {user.mailboxes.length > 0 ? `${user.mailboxes.length} mailbox${user.mailboxes.length !== 1 ? 'es' : ''}` : 'No access'}
-                    <ChevronDownIcon className={cn('h-3 w-3 transition-transform', showMailbox && 'rotate-180')} />
+                    {canManage && <ChevronDownIcon className={cn('h-3 w-3 transition-transform', showMailbox && 'rotate-180')} />}
                 </button>
 
                 {/* Actions menu */}
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <button className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors">
-                            <MoreHorizontalIcon className="h-4 w-4" />
-                        </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-44">
-                        <DropdownMenuItem onClick={() => setEditingId(isEditing ? null : user.id)}>
-                            {isEditing ? 'Cancel editing' : 'Edit member'}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => setMailboxPanel(showMailbox ? null : user.id)}>
-                            Manage mailbox access
-                        </DropdownMenuItem>
-                        {!isSelf && (
-                            <>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => onDelete(user)}>
-                                    Remove member
-                                </DropdownMenuItem>
-                            </>
-                        )}
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                {canManage && (
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <button className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors">
+                                <MoreHorizontalIcon className="h-4 w-4" />
+                            </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-44">
+                            <DropdownMenuItem onClick={() => setEditingId(isEditing ? null : user.id)}>
+                                {isEditing ? 'Cancel editing' : 'Edit member'}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setMailboxPanel(showMailbox ? null : user.id)}>
+                                Manage mailbox access
+                            </DropdownMenuItem>
+                            {!isSelf && (
+                                <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => onDelete(user)}>
+                                        Remove member
+                                    </DropdownMenuItem>
+                                </>
+                            )}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                )}
             </div>
 
             {isEditing && <EditUserForm user={user} onCancel={() => setEditingId(null)} />}
@@ -339,7 +345,7 @@ function InviteForm() {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
-export default function SettingsUsers({ users, mailboxes }: Props) {
+export default function SettingsUsers({ users, mailboxes, canManage }: Props) {
     const { auth } = usePage<PageProps>().props;
     const [editingId, setEditingId] = useState<number | null>(null);
     const [mailboxPanel, setMailboxPanel] = useState<number | null>(null);
@@ -363,7 +369,7 @@ export default function SettingsUsers({ users, mailboxes }: Props) {
                     <p className="text-sm text-muted-foreground mt-1">Manage members, roles, and mailbox access across your workspace.</p>
                 </div>
 
-                <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_340px]">
+                <div className={cn('grid gap-8', canManage && 'xl:grid-cols-[minmax(0,1fr)_340px]')}>
                     {/* ── Left: Team list ── */}
                     <div className="space-y-4">
                         {/* Toolbar */}
@@ -405,6 +411,7 @@ export default function SettingsUsers({ users, mailboxes }: Props) {
                                         setMailboxPanel={setMailboxPanel}
                                         allMailboxes={mailboxes}
                                         onDelete={confirmDelete}
+                                        canManage={canManage}
                                     />
                                 ))}
                             </div>
@@ -412,15 +419,17 @@ export default function SettingsUsers({ users, mailboxes }: Props) {
                     </div>
 
                     {/* ── Right: Invite ── */}
-                    <div>
-                        <div className="rounded-xl border border-border bg-card p-5 space-y-1 sticky top-6">
-                            <div className="mb-5">
-                                <h2 className="text-[15px] font-semibold">Invite a member</h2>
-                                <p className="text-xs text-muted-foreground mt-0.5">They'll receive an email to join your workspace.</p>
+                    {canManage && (
+                        <div>
+                            <div className="rounded-xl border border-border bg-card p-5 space-y-1 sticky top-6">
+                                <div className="mb-5">
+                                    <h2 className="text-[15px] font-semibold">Invite a member</h2>
+                                    <p className="text-xs text-muted-foreground mt-0.5">They'll receive an email to join your workspace.</p>
+                                </div>
+                                <InviteForm />
                             </div>
-                            <InviteForm />
                         </div>
-                    </div>
+                    )}
                 </div>
             </div>
         </AppLayout>

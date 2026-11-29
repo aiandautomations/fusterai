@@ -151,3 +151,9 @@ test('cannot delete mailbox from another workspace', function () {
         ->delete("/mailboxes/{$mailbox->id}")
         ->assertForbidden();
 });
+
+test('there is no mailbox show page', function () {
+    $mailbox = Mailbox::factory()->create(['workspace_id' => $this->workspace->id]);
+
+    $this->actingAs($this->admin)->get("/mailboxes/{$mailbox->id}")->assertMethodNotAllowed();
+});
