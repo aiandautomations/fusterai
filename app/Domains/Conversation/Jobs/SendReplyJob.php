@@ -81,7 +81,7 @@ class SendReplyJob implements ShouldQueue
         // Build per-mailbox mailer config dynamically
         $smtp = $mailbox->smtp_config;
 
-        // In local env with no SMTP config, fall back to the default mailer (log driver)
+        // In local env with no SMTP config, skip sending so dev never emails real customers
         if (! $smtp && app()->environment('local')) {
             broadcast(new NewThreadReceived($thread));
 

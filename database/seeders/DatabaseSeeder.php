@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Domains\AI\Jobs\IndexKbDocumentJob;
 use App\Domains\AI\Models\KnowledgeBase;
 use App\Domains\AI\Models\Module;
 use App\Domains\Automation\Models\AutomationRule;
@@ -67,6 +68,7 @@ class DatabaseSeeder extends Seeder
             'workspace_id' => $workspace->id,
             'name' => 'Support',
             'active' => true,
+            'webhook_token' => bin2hex(random_bytes(16)),
             'channel_type' => 'email',
         ]);
 
@@ -74,6 +76,7 @@ class DatabaseSeeder extends Seeder
             'workspace_id' => $workspace->id,
             'name' => 'Sales',
             'active' => true,
+            'webhook_token' => bin2hex(random_bytes(16)),
             'channel_type' => 'email',
         ]);
 
@@ -81,6 +84,7 @@ class DatabaseSeeder extends Seeder
             'workspace_id' => $workspace->id,
             'name' => 'Live Chat',
             'active' => true,
+            'webhook_token' => bin2hex(random_bytes(16)),
             'channel_type' => 'chat',
         ]);
 
@@ -611,7 +615,7 @@ class DatabaseSeeder extends Seeder
 
                 // Create threads
                 $baseTime = now()->subMinutes(rand(60, 2880));
-                foreach ($convData['threads'] as $i => $thread) {
+                foreach ($convData['threads'] as $thread) {
                     $isNote = $thread['from'] === 'note';
                     $isAgent = $thread['from'] === 'agent' || $isNote;
 
@@ -622,7 +626,7 @@ class DatabaseSeeder extends Seeder
                         'body' => '<p>'.e($thread['body']).'</p>',
                         'body_plain' => $thread['body'],
                         'source' => $convData['channel'],
-                        'created_at' => $baseTime->copy()->addMinutes($i * rand(3, 20)),
+                        'created_at' => $baseTime = $baseTime->copy()->addMinutes(rand(3, 20)),
                     ]);
                 }
             }
@@ -650,10 +654,11 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach ($kbArticles as $article) {
-            $kb->documents()->firstOrCreate(
+            $document = $kb->documents()->firstOrCreate(
                 ['kb_id' => $kb->id, 'title' => $article['title']],
                 ['content' => $article['content'], 'source_url' => null]
             );
+            IndexKbDocumentJob::dispatch($document);
         }
 
         // ── Automation Rules ─────────────────────────────────────────────────────
@@ -731,6 +736,9 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        $this->command->info('✓ Seeded: 1 workspace, 4 users, 3 mailboxes, 16 customers, 35 conversations, 10 tags, 5 automation rules, 8 KB articles, 2 modules');
+        $this->command->info(sprintf(
+            '✓ Seeded: %d users, %d mailboxes, %d customers, %d conversations, %d tags, %d automation rules, %d KB articles',
+            User::count(), Mailbox::count(), Customer::count(), Conversation::count(), Tag::count(), AutomationRule::count(), $kb->documents()->count(),
+        ));
     }
 }

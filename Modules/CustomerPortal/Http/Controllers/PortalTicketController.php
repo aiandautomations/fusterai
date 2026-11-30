@@ -30,7 +30,7 @@ class PortalTicketController extends Controller
 
         return Inertia::render('Portal/Tickets/Index', [
             'workspace' => $this->workspaceProps($workspace),
-            'customer' => ['name' => $customer->name, 'email' => $customer->email],
+            'customer' => $this->customerProps(),
             'tickets' => $tickets->through(fn ($t) => [
                 'id' => $t->id,
                 'subject' => $t->subject,
@@ -46,6 +46,7 @@ class PortalTicketController extends Controller
     {
         return Inertia::render('Portal/Tickets/Create', [
             'workspace' => $this->workspaceProps($workspace),
+            'customer' => $this->customerProps(),
         ]);
     }
 
@@ -73,6 +74,7 @@ class PortalTicketController extends Controller
 
         return Inertia::render('Portal/Tickets/Show', [
             'workspace' => $this->workspaceProps($workspace),
+            'customer' => $this->customerProps(),
             'ticket' => [
                 'id' => $conversation->id,
                 'subject' => $conversation->subject,
@@ -104,6 +106,13 @@ class PortalTicketController extends Controller
     {
         /** @var Customer */
         return Auth::guard('customer_portal')->user();
+    }
+
+    private function customerProps(): array
+    {
+        $customer = $this->portalCustomer();
+
+        return ['name' => $customer->name, 'email' => $customer->email];
     }
 
     private function authorizeTicket(Workspace $workspace, Conversation $conversation): void

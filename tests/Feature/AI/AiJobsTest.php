@@ -220,6 +220,7 @@ test('IndexKbDocumentJob failed() stores error message in document meta', functi
 test('IndexKbDocumentJob handle() clears index_error on successful re-index', function () {
     // Fake with no preset responses — SDK auto-generates vectors of the right dimensions
     Embeddings::fake();
+    config(['ai.providers.openai.key' => 'server-key']);
 
     $kb = KnowledgeBase::create(['workspace_id' => $this->workspace->id, 'name' => 'Docs', 'active' => true]);
     $doc = $kb->documents()->create([
@@ -233,6 +234,34 @@ test('IndexKbDocumentJob handle() clears index_error on successful re-index', fu
     $fresh = $doc->fresh();
     expect($fresh->indexed_at)->not->toBeNull();
     expect(array_key_exists('index_error', $fresh->meta ?? []))->toBeFalse();
+});
+
+test('IndexKbDocumentJob records a clear error instead of failing when no embeddings key exists', function () {
+    Embeddings::fake();
+    config(['ai.providers.openai.key' => null, 'ai.providers.anthropic.key' => 'anthropic-only']);
+
+    $kb = KnowledgeBase::create(['workspace_id' => $this->workspace->id, 'name' => 'Docs', 'active' => true]);
+    $doc = $kb->documents()->create(['title' => 'Guide', 'content' => 'Content here.']);
+
+    (new IndexKbDocumentJob($doc))->handle();
+
+    $fresh = $doc->fresh();
+    expect($fresh->indexed_at)->toBeNull()
+        ->and($fresh->meta['index_error'])->toContain('OpenAI API key');
+    Embeddings::assertNothingGenerated();
+});
+
+test('documents can be indexed with the server OpenAI key or a workspace OpenAI provider', function () {
+    $ai = app(AiSettingsService::class);
+    config(['ai.providers.openai.key' => null]);
+    expect($ai->canIndexDocuments($this->workspace->id))->toBeFalse();
+
+    config(['ai.providers.openai.key' => 'server-key']);
+    expect($ai->canIndexDocuments($this->workspace->id))->toBeTrue();
+
+    config(['ai.providers.openai.key' => null]);
+    $ai->saveForWorkspace($this->workspace->id, ['provider' => 'openai', 'api_key' => 'workspace-key']);
+    expect($ai->canIndexDocuments($this->workspace->id))->toBeTrue();
 });
 
 // ── FetchUrlAndIndexJob ────────────────────────────────────────────────────────

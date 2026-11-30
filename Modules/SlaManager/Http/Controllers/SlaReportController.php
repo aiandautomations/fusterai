@@ -3,8 +3,8 @@
 namespace Modules\SlaManager\Http\Controllers;
 
 use App\Domains\Mailbox\Models\Mailbox;
+use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Modules\SlaManager\Models\SlaStatus;
@@ -13,6 +13,8 @@ class SlaReportController extends Controller
 {
     public function index(Request $request)
     {
+        $this->authorize('manage-settings');
+
         $workspaceId = $request->user()->workspace_id;
         $days = (int) $request->input('days', 30);
         $days = in_array($days, [7, 30, 90]) ? $days : 30;

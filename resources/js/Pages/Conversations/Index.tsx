@@ -139,7 +139,7 @@ function CannedDropdown({
 }) {
     if (!results.length) return null;
     return (
-        <div className="absolute bottom-full left-0 right-0 mb-1 bg-popover border border-border rounded-lg shadow-lg overflow-hidden z-50">
+        <div className="absolute bottom-full left-0 right-0 mb-1 max-h-64 overflow-y-auto bg-popover border border-border rounded-lg shadow-lg z-50">
             {results.map((r, i) => (
                 <button
                     key={r.id}
@@ -1248,106 +1248,107 @@ function ConversationRow({
                 />
             </div>
 
-            <button type="button" onClick={onClick} className="flex-1 min-w-0 text-left">
-                <div className="flex-1 px-3 py-3.5 min-w-0">
-                    <div className="flex items-start gap-2.5">
-                        <Avatar className="size-8 shrink-0 mt-0.5">
-                            <AvatarImage src={conversation.customer?.avatar ?? undefined} alt={conversation.customer?.name ?? ''} />
-                            <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
-                                {getInitials(conversation.customer?.name)}
-                            </AvatarFallback>
-                        </Avatar>
+            <div className="relative flex-1 min-w-0">
+                <button type="button" onClick={onClick} className="w-full text-left">
+                    <div className="flex-1 px-3 py-3.5 min-w-0">
+                        <div className="flex items-start gap-2.5">
+                            <Avatar className="size-8 shrink-0 mt-0.5">
+                                <AvatarImage src={conversation.customer?.avatar ?? undefined} alt={conversation.customer?.name ?? ''} />
+                                <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
+                                    {getInitials(conversation.customer?.name)}
+                                </AvatarFallback>
+                            </Avatar>
 
-                        <div className="flex-1 min-w-0">
-                            {/* Name + time */}
-                            <div className="flex items-center justify-between gap-1 mb-0.5">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                    {conversation.is_unread && !isSelected && (
-                                        <span className="h-2 w-2 rounded-full bg-primary shrink-0" aria-label="Unread" />
-                                    )}
-                                    <span
-                                        className={cn(
-                                            'text-[13px] truncate leading-tight',
-                                            conversation.is_unread && !isSelected
-                                                ? 'font-bold text-foreground'
-                                                : 'font-semibold text-foreground/90',
+                            <div className="flex-1 min-w-0">
+                                {/* Name + time */}
+                                <div className="flex items-center justify-between gap-1 mb-0.5">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                        {conversation.is_unread && !isSelected && (
+                                            <span className="h-2 w-2 rounded-full bg-primary shrink-0" aria-label="Unread" />
                                         )}
-                                    >
-                                        {conversation.customer?.name ?? 'Unknown'}
-                                    </span>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                    <span className="text-[11px] text-muted-foreground/60 tabular-nums">
-                                        {relativeTime(conversation.last_reply_at ?? conversation.created_at)}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={onStar}
-                                        className={cn(
-                                            'opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded',
-                                            conversation.starred && 'opacity-100',
-                                        )}
-                                        aria-label={conversation.starred ? 'Unstar' : 'Star'}
-                                    >
-                                        <StarIcon
+                                        <span
                                             className={cn(
-                                                'h-3.5 w-3.5 transition-colors',
-                                                conversation.starred
-                                                    ? 'fill-amber-400 text-amber-400'
-                                                    : 'text-muted-foreground/50 hover:text-amber-400',
+                                                'text-[13px] truncate leading-tight',
+                                                conversation.is_unread && !isSelected
+                                                    ? 'font-bold text-foreground'
+                                                    : 'font-semibold text-foreground/90',
                                             )}
-                                        />
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* Subject */}
-                            <p
-                                className={cn(
-                                    'text-[12.5px] truncate mb-2 leading-snug',
-                                    conversation.is_unread && !isSelected ? 'text-foreground/80 font-medium' : 'text-muted-foreground',
-                                )}
-                            >
-                                {conversation.subject}
-                            </p>
-
-                            {/* Metadata row */}
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                                {isSnoozed && (
-                                    <span className="inline-flex items-center gap-0.5 text-[11px] text-warning font-medium px-1.5 py-0.5 rounded-md bg-warning/10">
-                                        <ClockIcon className="h-2.5 w-2.5" />
-                                        Snoozed
-                                    </span>
-                                )}
-
-                                {(conversation.tags ?? []).slice(0, 2).map((tag) => (
-                                    <span
-                                        key={tag.id}
-                                        className="text-[11px] px-1.5 py-0.5 rounded-md font-medium"
-                                        style={{ backgroundColor: tag.color + '1f', color: tag.color }}
-                                    >
-                                        {tag.name}
-                                    </span>
-                                ))}
-
-                                {conversation.assigned_user && (
-                                    <div className="ml-auto flex items-center gap-1">
-                                        <Avatar className="size-[18px]">
-                                            <AvatarImage
-                                                src={conversation.assigned_user.avatar ?? undefined}
-                                                alt={conversation.assigned_user.name}
-                                            />
-                                            <AvatarFallback className="bg-muted text-muted-foreground text-[9px] font-semibold">
-                                                {getInitials(conversation.assigned_user.name)}
-                                            </AvatarFallback>
-                                        </Avatar>
+                                        >
+                                            {conversation.customer?.name ?? 'Unknown'}
+                                        </span>
                                     </div>
-                                )}
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        <span className="text-[11px] text-muted-foreground/60 tabular-nums">
+                                            {relativeTime(conversation.last_reply_at ?? conversation.created_at)}
+                                        </span>
+                                        <span className="w-[18px] shrink-0" aria-hidden />
+                                    </div>
+                                </div>
+
+                                {/* Subject */}
+                                <p
+                                    className={cn(
+                                        'text-[12.5px] truncate mb-2 leading-snug',
+                                        conversation.is_unread && !isSelected ? 'text-foreground/80 font-medium' : 'text-muted-foreground',
+                                    )}
+                                >
+                                    {conversation.subject}
+                                </p>
+
+                                {/* Metadata row */}
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                    {isSnoozed && (
+                                        <span className="inline-flex items-center gap-0.5 text-[11px] text-warning font-medium px-1.5 py-0.5 rounded-md bg-warning/10">
+                                            <ClockIcon className="h-2.5 w-2.5" />
+                                            Snoozed
+                                        </span>
+                                    )}
+
+                                    {(conversation.tags ?? []).slice(0, 2).map((tag) => (
+                                        <span
+                                            key={tag.id}
+                                            className="text-[11px] px-1.5 py-0.5 rounded-md font-medium"
+                                            style={{ backgroundColor: tag.color + '1f', color: tag.color }}
+                                        >
+                                            {tag.name}
+                                        </span>
+                                    ))}
+
+                                    {conversation.assigned_user && (
+                                        <div className="ml-auto flex items-center gap-1">
+                                            <Avatar className="size-[18px]">
+                                                <AvatarImage
+                                                    src={conversation.assigned_user.avatar ?? undefined}
+                                                    alt={conversation.assigned_user.name}
+                                                />
+                                                <AvatarFallback className="bg-muted text-muted-foreground text-[9px] font-semibold">
+                                                    {getInitials(conversation.assigned_user.name)}
+                                                </AvatarFallback>
+                                            </Avatar>
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
-            </button>
+                </button>
+                <button
+                    type="button"
+                    onClick={onStar}
+                    className={cn(
+                        'absolute right-3 top-3.5 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded',
+                        conversation.starred && 'opacity-100',
+                    )}
+                    aria-label={conversation.starred ? 'Unstar' : 'Star'}
+                >
+                    <StarIcon
+                        className={cn(
+                            'h-3.5 w-3.5 transition-colors',
+                            conversation.starred ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/50 hover:text-amber-400',
+                        )}
+                    />
+                </button>
+            </div>
         </div>
     );
 }
@@ -1579,10 +1580,7 @@ function EmailDetail({
                 <div className="bg-background shrink-0 px-4 pb-4 pt-3">
                     <SlotRenderer name="conversation.reply.before" props={{ conversation }} />
                     <div
-                        className={cn(
-                            'border rounded-xl overflow-hidden transition-colors',
-                            replyType === 'note' ? 'border-warning/40' : 'border-border',
-                        )}
+                        className={cn('border rounded-xl transition-colors', replyType === 'note' ? 'border-warning/40' : 'border-border')}
                     >
                         {/* Tabs row — clicking a tab expands the editor */}
                         <div className="flex items-center gap-1 px-3 pt-2.5 pb-1">
@@ -1659,7 +1657,7 @@ function EmailDetail({
                                         onKeyDown={cannedKeyDown}
                                     />
                                 </div>
-                                <div className="flex items-center justify-end gap-2 px-3 py-2.5 border-t border-border bg-muted/20">
+                                <div className="flex items-center justify-end gap-2 px-3 py-2.5 border-t border-border bg-muted/20 rounded-b-xl">
                                     <div className="mr-auto flex items-center gap-1 min-w-0">
                                         <Button
                                             type="button"

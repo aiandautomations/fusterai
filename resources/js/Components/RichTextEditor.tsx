@@ -455,6 +455,8 @@ export default function RichTextEditor({
     // without needing to recreate the editor (useEditor only runs once).
     const enableMentionsRef = useRef(enableMentions);
     enableMentionsRef.current = enableMentions;
+    const placeholderRef = useRef(placeholder);
+    placeholderRef.current = placeholder;
 
     // Build extensions once — Mention is always included when agents are provided.
     const extensions = useRef([
@@ -462,7 +464,7 @@ export default function RichTextEditor({
         Underline,
         Link.configure({ openOnClick: false }),
         TextAlign.configure({ types: ['heading', 'paragraph'] }),
-        Placeholder.configure({ placeholder }),
+        Placeholder.configure({ placeholder: () => placeholderRef.current }),
         ...(agents.length > 0
             ? [
                   Mention.configure({
@@ -485,6 +487,11 @@ export default function RichTextEditor({
         if (editor && onEditorReady) onEditorReady(editor);
     }, [editor, onEditorReady]);
 
+    // Redraw so the placeholder shows the latest text (e.g. switching Reply ↔ Note).
+    useEffect(() => {
+        if (editor) editor.view.dispatch(editor.state.tr);
+    }, [editor, placeholder]);
+
     // Sync external value changes (e.g. form reset) back into the editor.
     // Treat '' and '<p></p>' as equivalent empty states to avoid a reset loop.
     useEffect(() => {
@@ -498,10 +505,15 @@ export default function RichTextEditor({
     }, [editor, value]);
 
     useEffect(() => {
-        if (!editor || !onKeyDown) return;
-        const dom = editor.view.dom as HTMLElement;
-        dom.addEventListener('keydown', onKeyDown);
-        return () => dom.removeEventListener('keydown', onKeyDown);
+        const wrapper = editor?.view.dom.parentElement;
+        if (!wrapper || !onKeyDown) return;
+        // Capture on the wrapper so keys a picker handles (Enter, arrows) never reach ProseMirror.
+        const handler = (e: KeyboardEvent) => {
+            onKeyDown(e);
+            if (e.defaultPrevented) e.stopPropagation();
+        };
+        wrapper.addEventListener('keydown', handler, true);
+        return () => wrapper.removeEventListener('keydown', handler, true);
     }, [editor, onKeyDown]);
 
     if (!editor) return null;

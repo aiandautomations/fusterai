@@ -4,6 +4,7 @@ import PortalLayout from '@/Layouts/PortalLayout';
 
 interface Props {
     workspace: { name: string; slug: string };
+    customer: { name: string; email: string };
     kb: { name: string };
     document: {
         id: number;
@@ -14,9 +15,9 @@ interface Props {
     };
 }
 
-export default function KnowledgeBaseShow({ workspace, kb, document }: Props) {
+export default function KnowledgeBaseShow({ workspace, customer, kb, document }: Props) {
     return (
-        <PortalLayout workspace={workspace} title={document.title}>
+        <PortalLayout workspace={workspace} customer={customer} title={document.title}>
             <Head title={`${document.title} — ${workspace.name}`} />
 
             <div className="mb-4">

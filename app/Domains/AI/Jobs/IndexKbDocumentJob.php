@@ -28,6 +28,12 @@ class IndexKbDocumentJob implements ShouldQueue
 
     public function handle(): void
     {
+        if (! app(AiSettingsService::class)->canIndexDocuments($this->document->knowledgeBase->workspace_id)) {
+            $this->recordIndexError('Indexing needs an OpenAI API key for embeddings. Set OPENAI_API_KEY on the server or choose an OpenAI provider in Settings → AI, then save this document again.');
+
+            return;
+        }
+
         $text = $this->document->title."\n\n".$this->document->content;
         $text = mb_substr($text, 0, 8000);
 
@@ -53,8 +59,13 @@ class IndexKbDocumentJob implements ShouldQueue
 
     public function failed(\Throwable $e): void
     {
+        $this->recordIndexError($e->getMessage());
+    }
+
+    private function recordIndexError(string $message): void
+    {
         $meta = $this->document->meta ?? [];
-        $meta['index_error'] = $e->getMessage();
+        $meta['index_error'] = $message;
         $this->document->update(['meta' => $meta]);
     }
 }

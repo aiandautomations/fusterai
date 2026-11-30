@@ -23,6 +23,7 @@ interface Ticket {
 
 interface Props {
     workspace: { name: string; slug: string };
+    customer: { name: string; email: string };
     ticket: Ticket;
 }
 
@@ -42,7 +43,7 @@ function formatDate(iso: string) {
     });
 }
 
-export default function TicketsShow({ workspace, ticket }: Props) {
+export default function TicketsShow({ workspace, customer, ticket }: Props) {
     const { data, setData, post, processing, errors, reset } = useForm({ body: '' });
 
     function submit(e: React.FormEvent) {
@@ -55,7 +56,7 @@ export default function TicketsShow({ workspace, ticket }: Props) {
     const isClosed = ticket.status === 'closed';
 
     return (
-        <PortalLayout workspace={workspace} title={ticket.subject}>
+        <PortalLayout workspace={workspace} customer={customer} title={ticket.subject}>
             <Head title={`${ticket.subject} — ${workspace.name}`} />
 
             <div className="mb-4 flex items-center gap-3">

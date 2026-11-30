@@ -223,7 +223,8 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
             '/settings',
         ].some((h) => path.startsWith(h)) &&
         !customNavActive &&
-        !aiNavActive;
+        !aiNavActive &&
+        !inboxNavActive;
 
     React.useEffect(() => {
         if (!isCommunicationWorkspace) return;
@@ -392,22 +393,23 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
                                 </div>
 
                                 <div className="mt-1 space-y-1">
-                                    <button type="button" onClick={() => setTagsOpen((v) => !v)} className={sectionHeaderClass()}>
-                                        {tagsOpen ? (
-                                            <ChevronDownIcon className="h-3.5 w-3.5" />
-                                        ) : (
-                                            <ChevronRightIcon className="h-3.5 w-3.5" />
-                                        )}
-                                        <span className="flex-1">Tags</span>
+                                    <div className="relative">
+                                        <button type="button" onClick={() => setTagsOpen((v) => !v)} className={sectionHeaderClass()}>
+                                            {tagsOpen ? (
+                                                <ChevronDownIcon className="h-3.5 w-3.5" />
+                                            ) : (
+                                                <ChevronRightIcon className="h-3.5 w-3.5" />
+                                            )}
+                                            <span className="flex-1">Tags</span>
+                                        </button>
                                         <Link
                                             href="/tags"
-                                            onClick={(e) => e.stopPropagation()}
-                                            className="rounded p-0.5 hover:bg-sidebar-accent/60 transition-colors"
+                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-sidebar-foreground/55 hover:bg-sidebar-accent/60 transition-colors"
                                             title="Manage tags"
                                         >
                                             <PlusIcon className="h-3 w-3" />
                                         </Link>
-                                    </button>
+                                    </div>
                                     {tagsOpen && (
                                         <div className="ml-4 space-y-0.5 pr-1">
                                             {tags && tags.length > 0 ? (
@@ -442,22 +444,23 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
                                 </div>
 
                                 <div className="mt-1 space-y-1">
-                                    <button type="button" onClick={() => setFoldersOpen((v) => !v)} className={sectionHeaderClass()}>
-                                        {foldersOpen ? (
-                                            <ChevronDownIcon className="h-3.5 w-3.5" />
-                                        ) : (
-                                            <ChevronRightIcon className="h-3.5 w-3.5" />
-                                        )}
-                                        <span className="flex-1">My Folders</span>
+                                    <div className="relative">
+                                        <button type="button" onClick={() => setFoldersOpen((v) => !v)} className={sectionHeaderClass()}>
+                                            {foldersOpen ? (
+                                                <ChevronDownIcon className="h-3.5 w-3.5" />
+                                            ) : (
+                                                <ChevronRightIcon className="h-3.5 w-3.5" />
+                                            )}
+                                            <span className="flex-1">My Folders</span>
+                                        </button>
                                         <Link
                                             href="/settings/folders"
-                                            onClick={(e) => e.stopPropagation()}
-                                            className="rounded p-0.5 hover:bg-sidebar-accent/60 transition-colors"
+                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-sidebar-foreground/55 hover:bg-sidebar-accent/60 transition-colors"
                                             title="Manage folders"
                                         >
                                             <PlusIcon className="h-3 w-3" />
                                         </Link>
-                                    </button>
+                                    </div>
                                     {foldersOpen && (
                                         <div className="ml-4 space-y-0.5 pr-1">
                                             {folders && folders.length > 0 ? (
@@ -501,25 +504,24 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
 
                                 {/* My Views */}
                                 <div className="mt-1 space-y-1">
-                                    <button type="button" onClick={() => setViewsOpen((v) => !v)} className={sectionHeaderClass()}>
-                                        {viewsOpen ? (
-                                            <ChevronDownIcon className="h-3.5 w-3.5" />
-                                        ) : (
-                                            <ChevronRightIcon className="h-3.5 w-3.5" />
-                                        )}
-                                        <span className="flex-1">My Views</span>
+                                    <div className="relative">
+                                        <button type="button" onClick={() => setViewsOpen((v) => !v)} className={sectionHeaderClass()}>
+                                            {viewsOpen ? (
+                                                <ChevronDownIcon className="h-3.5 w-3.5" />
+                                            ) : (
+                                                <ChevronRightIcon className="h-3.5 w-3.5" />
+                                            )}
+                                            <span className="flex-1">My Views</span>
+                                        </button>
                                         <button
                                             type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                onCreateView?.();
-                                            }}
-                                            className="rounded p-0.5 hover:bg-sidebar-accent/60 transition-colors"
+                                            onClick={() => onCreateView?.()}
+                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-sidebar-foreground/55 hover:bg-sidebar-accent/60 transition-colors"
                                             title="New view"
                                         >
                                             <PlusIcon className="h-3 w-3" />
                                         </button>
-                                    </button>
+                                    </div>
                                     {viewsOpen && (
                                         <div className="ml-4 space-y-0.5 pr-1">
                                             {customViews && customViews.length > 0 ? (

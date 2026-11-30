@@ -132,3 +132,10 @@ test('sla update rejects invalid priority values', function () {
         ->post('/settings/sla', ['policies' => $policies])
         ->assertSessionHasErrors('policies.0.priority');
 });
+
+test('sla report is admin only', function () {
+    $agent = User::factory()->create(['workspace_id' => $this->workspace->id, 'role' => 'agent']);
+
+    $this->actingAs($agent)->get('/settings/sla/report')->assertForbidden();
+    $this->actingAs($this->admin)->get('/settings/sla/report')->assertOk();
+});

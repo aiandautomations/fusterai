@@ -9,6 +9,10 @@ const messages: Record<number, { title: string; description: string }> = {
         title: 'Page Not Found',
         description: "The page you're looking for doesn't exist or has been moved.",
     },
+    405: {
+        title: 'Page Not Available',
+        description: "This address can't be opened directly in the browser.",
+    },
     500: {
         title: 'Server Error',
         description: 'Something went wrong on our end. Please try again later.',

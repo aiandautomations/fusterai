@@ -41,6 +41,7 @@ test('customer can view knowledge base index', function () {
             ->component('Portal/KnowledgeBase/Index')
             ->has('documents', 1)
             ->where('documents.0.title', 'Getting started')
+            ->where('customer.email', $this->customer->email)
         );
 });
 
@@ -108,6 +109,7 @@ test('customer can view a kb document', function () {
         ->assertInertia(fn ($page) => $page
             ->component('Portal/KnowledgeBase/Show')
             ->where('document.title', 'Password reset guide')
+            ->where('customer.email', $this->customer->email)
         );
 });
 

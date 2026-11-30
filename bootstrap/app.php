@@ -97,7 +97,7 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('api/*') || $request->expectsJson()) {
                 return response()->json(['message' => $e->getMessage() ?: 'HTTP error.'], $e->getStatusCode());
             }
-            if (in_array($e->getStatusCode(), [403, 500, 503])) {
+            if (in_array($e->getStatusCode(), [403, 405, 500, 503])) {
                 return Inertia::render('Error', ['status' => $e->getStatusCode()])
                     ->toResponse($request)
                     ->setStatusCode($e->getStatusCode());

@@ -218,7 +218,7 @@ class ConversationService
 
     /**
      * Assign (or unassign) a conversation, with activity thread, hooks,
-     * broadcast, and notification to the new assignee.
+     * broadcast, and notification to the new assignee (unless they assigned themselves).
      */
     public function assign(Conversation $conversation, ?int $assigneeId, User $actor): void
     {
@@ -245,7 +245,9 @@ class ConversationService
         Hooks::doAction('conversation.updated', $conversation);
         broadcast(new ConversationUpdated($conversation));
 
-        $assignee?->notify(new ConversationAssignedNotification($conversation));
+        if ($assignee && $assignee->id !== $actor->id) {
+            $assignee->notify(new ConversationAssignedNotification($conversation));
+        }
     }
 
     /**

@@ -28,13 +28,23 @@ beforeEach(function () {
 });
 
 test('assigning conversation sends ConversationAssignedNotification', function () {
-    $this->actingAs($this->agent)
+    $this->actingAs(adminUser($this->workspace))
         ->patch("/conversations/{$this->conversation->id}/assign", [
             'user_id' => $this->agent->id,
         ])
         ->assertRedirect();
 
     Notification::assertSentTo($this->agent, ConversationAssignedNotification::class);
+});
+
+test('assigning a conversation to yourself does not notify you', function () {
+    $this->actingAs($this->agent)
+        ->patch("/conversations/{$this->conversation->id}/assign", [
+            'user_id' => $this->agent->id,
+        ])
+        ->assertRedirect();
+
+    Notification::assertNotSentTo($this->agent, ConversationAssignedNotification::class);
 });
 
 test('assigning to null does not send notification', function () {

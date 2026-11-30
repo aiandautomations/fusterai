@@ -80,7 +80,10 @@ test('customer can view new ticket form', function () {
     $this->actingAs($this->customer, 'customer_portal')
         ->get(route('portal.tickets.create', $this->workspace->slug))
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->component('Portal/Tickets/Create'));
+        ->assertInertia(fn ($page) => $page
+            ->component('Portal/Tickets/Create')
+            ->where('customer.email', $this->customer->email)
+        );
 });
 
 test('customer can submit a new ticket', function () {
@@ -130,6 +133,7 @@ test('customer can view their ticket', function () {
             ->component('Portal/Tickets/Show')
             ->where('ticket.subject', 'Need billing help')
             ->has('ticket.threads', 1)
+            ->where('customer.email', $this->customer->email)
         );
 });
 

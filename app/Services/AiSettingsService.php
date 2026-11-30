@@ -101,6 +101,23 @@ class AiSettingsService
     }
 
     /**
+     * Whether knowledge base documents can be embedded. Embeddings always use an
+     * OpenAI-compatible API (Anthropic has none), so this needs the workspace's own
+     * OpenAI / openai-compatible credentials or the server's OpenAI .env key.
+     */
+    public function canIndexDocuments(int $workspaceId): bool
+    {
+        $creds = $this->resolveCredentials($workspaceId);
+
+        if (in_array($creds['provider'], ['openai', 'openai-compatible'], true)
+            && (! empty($creds['key']) || ! empty($creds['base_url']))) {
+            return true;
+        }
+
+        return ! empty(config('ai.providers.openai.key'));
+    }
+
+    /**
      * Check whether a workspace-level AI feature flag is enabled. A feature is
      * never enabled when no AI provider is configured, so its jobs are not queued.
      */

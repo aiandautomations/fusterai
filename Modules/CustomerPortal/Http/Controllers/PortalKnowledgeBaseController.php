@@ -6,6 +6,7 @@ use App\Domains\AI\Models\KbDocument;
 use App\Domains\AI\Models\KnowledgeBase;
 use App\Http\Controllers\Controller;
 use App\Models\Workspace;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -32,6 +33,7 @@ class PortalKnowledgeBaseController extends Controller
 
         return Inertia::render('Portal/KnowledgeBase/Index', [
             'workspace' => $this->workspaceProps($workspace),
+            'customer' => $this->customerProps(),
             'kb' => $kb ? ['name' => $kb->name, 'description' => $kb->description] : null,
             'documents' => $documents,
         ]);
@@ -46,6 +48,7 @@ class PortalKnowledgeBaseController extends Controller
 
         return Inertia::render('Portal/KnowledgeBase/Show', [
             'workspace' => $this->workspaceProps($workspace),
+            'customer' => $this->customerProps(),
             'kb' => ['name' => $kb->name],
             'document' => [
                 'id' => $document->id,
@@ -55,6 +58,13 @@ class PortalKnowledgeBaseController extends Controller
                 'indexed_at' => $document->indexed_at?->toISOString(),
             ],
         ]);
+    }
+
+    private function customerProps(): array
+    {
+        $customer = Auth::guard('customer_portal')->user();
+
+        return ['name' => $customer->name, 'email' => $customer->email];
     }
 
     private function workspaceProps(Workspace $workspace): array

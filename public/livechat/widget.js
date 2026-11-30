@@ -268,11 +268,16 @@
         prompt.id = 'fusterai-name-prompt';
         prompt.innerHTML = [
             '<div style="font-weight:600;color:#374151">Before we start...</div>',
-            '<input id="fusterai-name-input" type="text" placeholder="Your name" maxlength="100" value="' + (localStorage.getItem(LS_KEY_NAME) !== 'Visitor' ? (localStorage.getItem(LS_KEY_NAME) || '') : '') + '"/>',
-            '<input id="fusterai-email-input" type="email" placeholder="Your email address" maxlength="255" value="' + (localStorage.getItem(LS_KEY_EMAIL) || '') + '"/>',
+            '<input id="fusterai-name-input" type="text" placeholder="Your name" maxlength="100"/>',
+            '<input id="fusterai-email-input" type="email" placeholder="Your email address" maxlength="255"/>',
             '<button id="fusterai-name-submit">Start chat</button>',
         ].join('');
         panel.appendChild(prompt);
+
+        // Prefill via .value so stored input is never parsed as HTML
+        var savedName = localStorage.getItem(LS_KEY_NAME);
+        document.getElementById('fusterai-name-input').value = savedName && savedName !== 'Visitor' ? savedName : '';
+        document.getElementById('fusterai-email-input').value = localStorage.getItem(LS_KEY_EMAIL) || '';
 
         document.getElementById('fusterai-name-submit').addEventListener('click', function () {
             var name  = (document.getElementById('fusterai-name-input').value  || '').trim();

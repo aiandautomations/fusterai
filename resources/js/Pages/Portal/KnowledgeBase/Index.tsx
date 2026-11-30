@@ -11,11 +11,12 @@ interface Document {
 
 interface Props {
     workspace: { name: string; slug: string };
+    customer: { name: string; email: string };
     kb: { name: string; description: string | null } | null;
     documents: Document[];
 }
 
-export default function KnowledgeBaseIndex({ workspace, kb, documents }: Props) {
+export default function KnowledgeBaseIndex({ workspace, customer, kb, documents }: Props) {
     const [search, setSearch] = useState('');
 
     const filtered = search
@@ -25,7 +26,7 @@ export default function KnowledgeBaseIndex({ workspace, kb, documents }: Props) 
         : documents;
 
     return (
-        <PortalLayout workspace={workspace} title="Help articles">
+        <PortalLayout workspace={workspace} customer={customer} title="Help articles">
             <Head title={`Help articles — ${workspace.name}`} />
 
             {!kb ? (

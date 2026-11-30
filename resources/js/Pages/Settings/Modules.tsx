@@ -51,7 +51,7 @@ export default function ModulesSettings({ modules }: Props) {
                     ) : (
                         <ul className="divide-y divide-border">
                             {modules.map((module) => (
-                                <li key={module.id} className="flex items-center gap-4 px-6 py-5 hover:bg-muted/20 transition-colors">
+                                <li key={module.alias} className="flex items-center gap-4 px-6 py-5 hover:bg-muted/20 transition-colors">
                                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground">
                                         <BoxIcon className="h-4 w-4" />
                                     </div>

@@ -7,9 +7,10 @@ import { Label } from '@/Components/ui/label';
 
 interface Props {
     workspace: { name: string; slug: string };
+    customer: { name: string; email: string };
 }
 
-export default function TicketsCreate({ workspace }: Props) {
+export default function TicketsCreate({ workspace, customer }: Props) {
     const { data, setData, post, processing, errors } = useForm({
         subject: '',
         body: '',
@@ -21,7 +22,7 @@ export default function TicketsCreate({ workspace }: Props) {
     }
 
     return (
-        <PortalLayout workspace={workspace} title="Submit a ticket">
+        <PortalLayout workspace={workspace} customer={customer} title="Submit a ticket">
             <Head title={`New ticket — ${workspace.name}`} />
 
             <div className="mb-4">
