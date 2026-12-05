@@ -59,6 +59,7 @@
 - Audit log of team activity (*Settings → Audit Log*)
 - In-app notifications and daily email digests
 - REST API with auto-generated OpenAPI docs at `/docs/api`
+- Outgoing webhooks: signed, retried event notifications for Zapier, n8n, Make or your own systems
 
 ---
 
@@ -197,6 +198,7 @@ Clients that support MCP OAuth can connect with just the URL and sign in through
 | **Customer portal** | Enable the *CustomerPortal* module in *Settings → Modules*. Customers sign in by magic link at `/portal/{workspace-slug}`. |
 | **REST API** | Create a key in *Settings → API Keys*, then call `/api/conversations` with `Authorization: Bearer <key>`. Interactive docs at `/docs/api`. |
 | **Inbound webhooks** | `POST /api/webhooks/inbound/{token}` using the mailbox webhook token shown in settings. |
+| **Outgoing webhooks** | *Settings → Webhooks*. Get conversation and message events sent to your URL, signed with HMAC-SHA256. See [docs/webhooks.md](docs/webhooks.md). |
 
 ---
 
@@ -251,6 +253,7 @@ PHP 8.4+, PostgreSQL with pgvector, and Redis. MeiliSearch is optional (search f
 | [Deployment](docs/deployment.md) | Production checklist, reverse proxy, upgrading |
 | [Architecture](docs/architecture.md) | Queues, real-time events, data model |
 | [Module Development](docs/modules.md) | Hooks, filters, UI slots, example modules |
+| [Webhooks](docs/webhooks.md) | Outgoing events, payloads, verifying signatures |
 
 ---
 

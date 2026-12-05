@@ -2,6 +2,7 @@
 
 use App\Domains\Conversation\Models\Conversation;
 use App\Domains\Mailbox\Models\Mailbox;
+use App\Domains\Webhook\Models\WebhookDelivery;
 use App\Events\ConversationUpdated;
 use Illuminate\Support\Facades\Schedule;
 
@@ -19,6 +20,9 @@ Schedule::call(function () {
 
 // Horizon snapshot (metrics)
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
+
+// Delete webhook delivery logs older than the retention window
+Schedule::command('model:prune', ['--model' => [WebhookDelivery::class]])->daily();
 
 // Daily digest email at 8am
 Schedule::command('notifications:digest')->dailyAt('08:00');
