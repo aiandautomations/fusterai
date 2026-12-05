@@ -29,6 +29,7 @@ use App\Http\Controllers\Settings\FolderController;
 use App\Http\Controllers\Settings\SettingsController;
 use App\Http\Controllers\Settings\TagController;
 use App\Http\Controllers\Settings\UserController;
+use App\Http\Controllers\Settings\WebhookController;
 use App\Http\Controllers\TrackingController;
 use App\Http\Controllers\UnsubscribeController;
 use Illuminate\Support\Facades\Route;
@@ -190,6 +191,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/settings/api-keys', [ApiKeyController::class, 'index'])->name('settings.api-keys');
     Route::post('/settings/api-keys', [ApiKeyController::class, 'store'])->name('settings.api-keys.store');
     Route::delete('/settings/api-keys/{id}', [ApiKeyController::class, 'destroy'])->name('settings.api-keys.destroy');
+    Route::resource('settings/webhooks', WebhookController::class)
+        ->only(['index', 'store', 'update', 'destroy'])
+        ->names('settings.webhooks');
+    Route::post('/settings/webhooks/{webhook}/test', [WebhookController::class, 'test'])
+        ->middleware('throttle:10,1')
+        ->name('settings.webhooks.test');
     Route::get('/settings/live-chat', [SettingsController::class, 'liveChat'])->name('settings.livechat');
     Route::patch('/settings/live-chat', [SettingsController::class, 'updateLiveChat'])->name('settings.livechat.update');
 

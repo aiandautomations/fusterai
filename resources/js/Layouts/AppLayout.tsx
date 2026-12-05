@@ -49,6 +49,7 @@ import {
     ClockIcon,
     MailIcon,
     KeyIcon,
+    WebhookIcon,
     ClipboardListIcon,
     LayoutDashboardIcon,
     GlobeIcon,
@@ -215,6 +216,7 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
             '/settings/modules',
             '/settings/email',
             '/settings/api-keys',
+            '/settings/webhooks',
             '/settings/audit-log',
             '/settings/portal',
             '/settings/routing',
@@ -865,6 +867,17 @@ export default function AppLayout({ children, fullHeight, onCreateView }: AppLay
                                                     <span>API Keys</span>
                                                 </Link>
                                             </DropdownMenuItem>
+                                            {can.manageSettings && (
+                                                <DropdownMenuItem asChild>
+                                                    <Link
+                                                        href="/settings/webhooks"
+                                                        className={cn('w-full', path.startsWith('/settings/webhooks') && 'text-primary')}
+                                                    >
+                                                        <WebhookIcon className="h-4 w-4" />
+                                                        <span>Webhooks</span>
+                                                    </Link>
+                                                </DropdownMenuItem>
+                                            )}
                                             {can.manageSettings && (
                                                 <DropdownMenuItem asChild>
                                                     <Link

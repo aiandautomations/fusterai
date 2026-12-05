@@ -8,8 +8,10 @@ use App\Domains\Automation\Models\AutomationRule;
 use App\Domains\Conversation\Models\Conversation;
 use App\Domains\Conversation\Models\Folder;
 use App\Domains\Conversation\Models\Tag;
+use App\Domains\Conversation\Models\Thread;
 use App\Domains\Customer\Models\Customer;
 use App\Domains\Mailbox\Models\Mailbox;
+use App\Domains\Webhook\Models\Webhook;
 use App\Models\CannedResponse;
 use App\Models\User;
 use App\Policies\AutomationRulePolicy;
@@ -21,6 +23,8 @@ use App\Policies\KnowledgeBasePolicy;
 use App\Policies\MailboxPolicy;
 use App\Policies\TagPolicy;
 use App\Policies\UserPolicy;
+use App\Policies\WebhookPolicy;
+use App\Services\WebhookService;
 use App\Support\Hooks;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
@@ -54,12 +58,21 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Tag::class, TagPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(CannedResponse::class, CannedResponsePolicy::class);
+        Gate::policy(Webhook::class, WebhookPolicy::class);
 
         // ── Gates for non-model authorization ────────────────────────────────────
         // Reports has no model — gate is the right tool here
         Gate::define('access-reports', fn (User $u) => $u->isManager());
         // admin+ can change workspace settings
         Gate::define('manage-settings', fn (User $u) => $u->isAdmin());
+
+        // ── Outgoing webhooks ────────────────────────────────────────────────────
+        // Model events (not hooks) so every code path is covered: UI, API, MCP,
+        // inbound channels, modules and scheduled jobs.
+        Conversation::created(fn (Conversation $c) => app(WebhookService::class)->conversationCreated($c));
+        Conversation::updated(fn (Conversation $c) => app(WebhookService::class)->conversationUpdated($c));
+        Thread::created(fn (Thread $t) => app(WebhookService::class)->threadCreated($t));
+        Thread::updated(fn (Thread $t) => app(WebhookService::class)->threadUpdated($t));
 
         // ── Use MCP's Passport authorization view for the OAuth consent screen ───
         Passport::authorizationView(function (array $parameters): Response {
